@@ -28,6 +28,10 @@ body.in { padding-top: 60px; }
 button.boost { min-height: 18vh; font-size: 32px; }
 .kicker { color: #5ee6b8; text-transform: uppercase; letter-spacing: .15em; font-size: 14px; }
 .how { font-size: 22px; line-height: 1.4; margin: 0; }
+.count { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 12px; align-items: center; }
+.count.two { grid-template-columns: 1fr 1fr; }
+.count b { font-size: 80px; }
+.count button { font-size: 40px; padding: 22px 0; background: #2b1b5a; }
 </style>
 <div id="bar" hidden></div>
 <div id="ui"></div>
@@ -171,11 +175,24 @@ function pad({ hold, boost, label = 'BOOST' }) {
   }, 100);
 }
 
+// Number picker: +/- buttons, then lock in
+function counter({ title, max }) {
+  let n = 0;
+  ui.innerHTML = `<h2>${esc(title)}</h2><div class="count"><button data-d="-1">−</button><b id="cn">0</b><button data-d="1">+</button></div>
+    <div class="count two"><button data-d="-5">−5</button><button data-d="5">+5</button></div><button id="lock">LOCK IN</button>`;
+  ui.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    n = Math.max(0, Math.min(max, n + Number(b.dataset.d)));
+    document.getElementById('cn').textContent = n;
+  });
+  document.getElementById('lock').onclick = () => { socket.emit('input', { count: n }); wait(`Locked in ${n}`); };
+}
+
 socket.on('layout', ({ layout, data }) => {
   if (layout === 'stats') { stats = data; return header(); }
   got = true;
   clearInterval(tick);
   if (layout === 'pad') pad(data);
+  if (layout === 'count') counter(data);
   if (layout === 'intro') ui.innerHTML = me(110) + `<div class="kicker">Up next</div><h2>${esc(data.name)}</h2><p class="how">${esc(data.how)}</p><p>Get ready...</p>`;
   if (layout === 'mash') mashPad(data);
   if (layout === 'stopwatch') stopPad(data);

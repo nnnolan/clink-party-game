@@ -60,6 +60,16 @@ button:disabled { opacity: .4; }
 .awards { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
 .award { background: #2b1b5a; border-radius: 14px; padding: 12px 22px; font-size: 22px; animation: pop .5s 2.4s both; }
 .award small { display: block; color: #5ee6b8; text-transform: uppercase; letter-spacing: .1em; font-size: 15px; }
+/* Long Shot odds board */
+@keyframes bulbs { 50% { border-color: #ff4f8b; } }
+.tote { max-width: 1150px; margin: 1vh auto 0; background: #0d0820; border: 12px dotted #ffd84d; border-radius: 24px; padding: 20px 36px 28px; animation: bulbs .7s steps(1) infinite; }
+.tote h1 { margin: 0 0 6px; }
+.tote table { width: 100%; border-collapse: separate; border-spacing: 0 8px; font-size: 30px; margin-top: 12px; }
+.tote td { padding: 8px 16px; background: #1a1033; text-align: left; height: 46px; }
+.tote .num { width: 56px; text-align: center; font: 26px 'Press Start 2P', monospace; color: #1a1033; border-radius: 10px 0 0 10px; }
+.tote .odds { font: 30px 'Press Start 2P', monospace; color: #ffd84d; text-align: right; width: 170px; border-radius: 0 10px 10px 0; }
+.tote .backers svg { vertical-align: middle; margin-right: -4px; }
+.tote .timer { margin-top: 18px; }
 .confetti i { position: fixed; top: -30px; width: 12px; height: 20px; border-radius: 3px; animation: fall linear infinite; pointer-events: none; }
 </style>
 <div id="screen"></div>
@@ -119,7 +129,7 @@ function lobby() {
   document.getElementById('qr').innerHTML = qr.createSvgTag(6);
 }
 
-// Every minigame, with its how-to card. controls: tap | lr | steer | shove | vote (draws the phone mockup).
+// Every minigame, with its how-to card. controls: a key of MOCKS (draws the phone mockup).
 // allow(playerCount): optional, leaves the game out of the deck when it can't be played fairly.
 // mostLikely() is out of rotation for now; add it back with controls: 'vote'.
 const GAMES = [
@@ -132,6 +142,12 @@ const GAMES = [
   { name: 'Rocket Racers', how: 'Hold left or right to steer, hit BOOST to zoom. First to finish 3 laps wins.', controls: 'steer', make: () => rocketRacers() },
   { name: 'Sumo Coasters', how: 'Hold left or right to turn, hit SHOVE to charge. Knock everyone off the table. It shrinks!', controls: 'shove', make: () => sumoCoasters() },
   { name: 'Stack Attack', how: 'Tap to drop a glass from the swinging tray. Lean too far and the stack topples. Tallest stack wins.', controls: 'tap', make: () => stackAttack() },
+  { name: 'Hot Seat', how: 'A bomb gets passed around. If it lands on you, tap PASS to throw it to someone random. Nobody knows when it blows!', controls: 'pass', make: () => hotSeat() },
+  { name: 'Head Count', how: 'A crowd of drinks marches past. Count the ones we ask for, then lock in your number. Closest wins.', controls: 'count', make: () => headCount() },
+  { name: 'Long Shot Derby', how: 'Bet on a horse, then mash CHEER to push it home. Long odds let you hand out more sips!', controls: 'bet', make: () => longShot() },
+  { name: 'Conga Line', how: 'Hold left or right to steer. Your line grows behind you. Hit any line or the wall and you are out.', controls: 'lr', make: () => congaLine() },
+  { name: 'Happy Hour', how: 'Run left and right to catch falling limes. Gold limes are worth 3. Slam into people to knock theirs loose!', controls: 'lr', make: () => happyHour() },
+  { name: 'Spill Zone', how: 'Steer around the bar spilling your drink everywhere. Cover the most floor in 30 seconds.', controls: 'lr', make: () => spillZone() },
   { name: 'Tug of War', how: 'Two teams. Mash PULL to drag the rope to your side. Top puller on the winning team wins.', controls: 'tap', make: () => tugOfWar(), allow: n => n % 2 === 0 },
 ];
 const allowed = (info, n) => !info.allow || info.allow(n);
@@ -164,6 +180,9 @@ const MOCKS = {
   lr: '<div><b>◀</b><b>▶</b></div>',
   steer: '<div><b>◀</b><b>▶</b></div><b class="boost">BOOST</b>',
   shove: '<div><b>◀</b><b>▶</b></div><b class="boost">SHOVE</b>',
+  pass: '<b style="background:#ff5a4f; color:#fff">PASS!</b>',
+  count: '<b class="fill" style="color:#fff3d6; font-size:64px">12</b><div style="flex:.6"><b>−</b><b>+</b></div><b class="boost">LOCK IN</b>',
+  bet: '<b class="opt">#1 · 2-1</b><b class="opt">#2 · 9-1</b><b class="opt">#3 · 5-1</b><b class="boost">CHEER!</b>',
   vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
 };
 function howTo(info) {
@@ -296,9 +315,9 @@ function stopwatch() {
 }
 
 // ---- winner hands out sips (tap names) ----
-function finish(winner, label) {
+function finish(winner, label, sips = SIPS) {
   phase = 'assign';
-  const cap = Math.min(SIPS, MAX_PER * (ids().length - 1));
+  const cap = Math.min(sips, MAX_PER * (ids().length - 1));
   assign = { winner, label, given: {}, left: cap };
   ids().filter(i => i !== winner).forEach(i => send(i, 'wait', { text: `${players[winner].name} is handing out sips` }));
   renderAssign();
@@ -376,3 +395,4 @@ function podium() {
 }
 </script>
 <script src="/arcade.js"></script>
+<script src="/arcade2.js"></script>

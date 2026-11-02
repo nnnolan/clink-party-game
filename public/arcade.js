@@ -5,9 +5,12 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hatColor = id => Avatar.PARTS.c[players[id].avatar.c].v;
 
+// Distinct per-player colors for games where telling players apart matters (hat colors can repeat)
+const PAL = ['#ff4f8b', '#5ee6b8', '#ffb627', '#4fb3ff', '#a06bff', '#ff7a3d', '#f4f4f4', '#9bd94b'];
+
 const imgCache = {};
-function avatarImg(id) {
-  const svg = Avatar.svg(players[id].avatar, 100);
+function avatarImg(av) {
+  const svg = Avatar.svg(av, 100);
   if (!imgCache[svg]) {
     const im = new Image();
     im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -15,14 +18,15 @@ function avatarImg(id) {
   }
   return imgCache[svg];
 }
-// Character with its feet at (x, y)
-function drawGuy(ctx, id, x, y, w, alpha = 1) {
-  const im = avatarImg(id);
+// Any drink character (player or not) with its feet at (x, y)
+function drawAv(ctx, av, x, y, w, alpha = 1) {
+  const im = avatarImg(av);
   if (!im.complete) return;
   ctx.globalAlpha = alpha;
   ctx.drawImage(im, x - w / 2, y - w * 1.3, w, w * 1.3);
   ctx.globalAlpha = 1;
 }
+const drawGuy = (ctx, id, x, y, w, alpha) => drawAv(ctx, players[id].avatar, x, y, w, alpha);
 function label(ctx, text, x, y, size = 22, color = '#fff3d6') {
   ctx.font = `bold ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -55,12 +59,12 @@ function arena(g, title, hint) {
   };
   requestAnimationFrame(frame);
 }
-function wrapUp(g, winner, why) {
+function wrapUp(g, winner, why, sips) {
   if (g.done) return;
   g.done = true;
   g.winner = winner;
   clearTimeout(g.cap);
-  setTimeout(() => finish(winner, why), 1800);
+  setTimeout(() => finish(winner, why, sips), 1800);
 }
 // For last-one-standing games: call when someone dies
 function knockOut(g, p) {
