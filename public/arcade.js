@@ -78,7 +78,7 @@ function knockOut(g, p) {
 
 // ---- Bar Hop: auto-scrolling platforms, tap to jump, last one standing ----
 function barHop() {
-  const GRAV = 2600, JUMP = 1100, MAX_S = 60;
+  const GRAV = 3400, JUMP = 1260, MAX_S = 60;
   const g = { done: false, out: [] };
   let scroll = 0, speed = 360;
   g.scroll = () => scroll;
@@ -105,7 +105,8 @@ function barHop() {
     if (p && d.tap && g.t > 0) p.buf = g.t;
   };
   g.step = (dt, t) => {
-    speed = 360 + t * 12;
+    // Speeds up by 3% every second, so it keeps getting faster the longer you last
+    speed = Math.min(1150, 340 * Math.pow(1.03, t));
     scroll += speed * dt;
     extend();
     for (const p of g.ps) {
@@ -505,97 +506,90 @@ function sumoCoasters() {
   return g;
 }
 
-// ---- Stack Attack: drop glasses from a swinging tray, tallest stack wins ----
+// ---- Stack Attack: drop plates from a swinging tray. Real physics (Matter.js): wobbly towers come down. ----
 function stackAttack() {
-  const GW = 64, GH = 44, MAX_S = 25, TRAY_Y = 140, GROUND = H - 100, GRAV = 2400;
-  const g = { done: false };
-  g.ps = ids().map(id => ({ id, stack: [], drop: null, ready: 0, ang: Math.random() * 6, bits: [], note: null }));
-  const n = g.ps.length, col = W / n, amp = Math.min(col * .32, 110);
+  const { Engine, Bodies, Composite } = Matter;
+  const PW = 110, PH = 18, MAX_S = 30, TRAY_Y = 140, BASE = H - 110, RELOAD = 1.1, SWING = 1.2, STEP = 1 / 60, ABOVE = 240;
+  const g = { done: false, ang: 0 };
+  const n = ids().length, col = W / n, amp = Math.min(col * .3, 90);
   const cx = i => col * (i + .5);
-  const trayX = (p, i) => cx(i) + amp * Math.sin(p.ang);
-  // Scroll each column up as its stack grows, keeping room between the tray and the top glass
-  const view = p => Math.max(0, p.stack.length * GH - (GROUND - TRAY_Y - 260));
-  const flash = (p, text, t) => { p.note = { text, t }; };
-  const shatter = (p, x, y, t) => p.bits.push({ x, y, vx: rand(-250, 250), vy: rand(-500, -200), r: 0, vr: rand(-8, 8) });
+  // Every player gets their own physics world, but all trays swing on the same shared pattern
+  const trayX = i => cx(i) + amp * Math.sin(g.ang);
+  g.ps = ids().map((id, i) => {
+    const engine = Engine.create({ enableSleeping: true, positionIterations: 10, velocityIterations: 8 });
+    engine.gravity.y = 2.6;
+    Composite.add(engine.world, Bodies.rectangle(cx(i), BASE + 20, PW + 20, 40, { isStatic: true, friction: 1 }));
+    // ty: the tray's height in the world. It rides ABOVE px over the tower so drops stay short.
+    return { id, i, engine, plates: [], ready: 0, acc: 0, cam: 0, ty: BASE - ABOVE, crash: -9 };
+  });
+  // Tower height: top of the highest plate that has settled above the base
+  const towerTop = p => p.plates.reduce((m, b) => b.position.y < BASE && b.speed < .5 ? Math.min(m, b.bounds.min.y) : m, BASE);
+  const height = p => Math.max(0, Math.round((BASE - towerTop(p)) / PH));
 
   g.start = () => {
     sendAll('button', { label: 'DROP' });
-    arena(g, 'Stack Attack', 'Tap to drop a glass. Miss and it smashes. Lean too far and the whole stack topples!');
+    arena(g, 'Stack Attack', 'Tap to drop a plate. Wobbly towers fall over, so stack carefully!');
     g.cap = setTimeout(() => {
-      const best = Math.max(...g.ps.map(p => p.stack.length));
-      wrapUp(g, pick(g.ps.filter(p => p.stack.length === best)).id, `stacked ${best} glass${best === 1 ? '' : 'es'}`);
+      const best = Math.max(...g.ps.map(height));
+      wrapUp(g, pick(g.ps.filter(p => height(p) === best)).id, `built a tower ${best} plate${best === 1 ? '' : 's'} high`);
     }, COUNTDOWN + MAX_S * 1000);
   };
   g.input = (id, d) => {
-    const i = g.ps.findIndex(q => q.id === id), p = g.ps[i];
-    if (!p || !d.tap || g.done || g.t <= 0 || p.drop || g.t < p.ready) return;
-    p.drop = { x: trayX(p, i), y: TRAY_Y - view(p), vy: 0 };
+    const p = g.ps.find(q => q.id === id);
+    if (!p || !d.tap || g.done || g.t <= 0 || g.t < p.ready) return;
+    const plate = Bodies.rectangle(trayX(p.i), p.ty - PH, PW, PH, { friction: .9, frictionStatic: 1, restitution: 0, density: .002, chamfer: { radius: 5 } });
+    Composite.add(p.engine.world, plate);
+    p.plates.push(plate);
+    p.ready = g.t + RELOAD;
   };
-  g.step = (dt, t) => g.ps.forEach((p, i) => {
-    // Tray swings faster as the stack grows
-    p.ang += (1.8 + .22 * p.stack.length) * dt;
-    for (const b of p.bits) { b.vy += GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; }
-    p.bits = p.bits.filter(b => b.y < GROUND + 400);
-    if (!p.drop) return;
-    const top = GROUND - p.stack.length * GH;
-    p.drop.vy += GRAV * dt;
-    p.drop.y += p.drop.vy * dt;
-    if (p.drop.y + GH < top) return;
-    const { x } = p.drop, h = p.stack.length;
-    p.drop = null;
-    const ref = h ? p.stack[h - 1].x : cx(i);
-    if (Math.abs(x - ref) > (h ? GW * .7 : GW * .8)) {
-      shatter(p, x, top - GH, t);
-      p.ready = t + 1;
-      return flash(p, 'SMASH!', t);
+  g.step = (dt, t) => {
+    g.ang += SWING * dt;
+    for (const p of g.ps) {
+      // Fixed physics steps keep stacking stable regardless of frame rate
+      for (p.acc += dt; p.acc >= STEP; p.acc -= STEP) Engine.update(p.engine, STEP * 1000);
+      for (const b of p.plates) if (b.position.y > BASE + 80 && !b.fell) { b.fell = true; p.crash = t; }
+      p.plates = p.plates.filter(b => {
+        if (b.position.y < H + 600) return true;
+        Composite.remove(p.engine.world, b);
+        return false;
+      });
+      // Tray follows the tower; the camera only scrolls once the tray would go above the top of the screen
+      p.ty += (towerTop(p) - ABOVE - p.ty) * Math.min(1, 3 * dt);
+      p.cam = Math.max(0, TRAY_Y - p.ty);
     }
-    p.stack.push({ x });
-    // Balance: if the stack's average lean gets too far from the base, it all comes down
-    const lean = p.stack.reduce((s, q) => s + q.x, 0) / p.stack.length - cx(i);
-    if (p.stack.length >= 3 && Math.abs(lean) > GW * .6) {
-      p.stack.forEach((q, k) => p.bits.push({ x: q.x, y: GROUND - (k + 1) * GH, vx: Math.sign(lean) * rand(100, 400), vy: rand(-300, 0), r: 0, vr: Math.sign(lean) * rand(2, 6) }));
-      p.stack = [];
-      p.ready = t + 1;
-      flash(p, 'TOPPLED!', t);
-    }
-  });
-  function glass(ctx, x, y, color) {
+  };
+  function plate(ctx, color) {
+    ctx.fillStyle = '#fff3d6';
+    ctx.beginPath(); ctx.roundRect(-PW / 2, -PH / 2, PW, PH, 6); ctx.fill();
     ctx.fillStyle = color;
-    ctx.strokeStyle = '#fff3d6';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x - GW / 2, y); ctx.lineTo(x + GW / 2, y); ctx.lineTo(x + GW * .4, y + GH - 2); ctx.lineTo(x - GW * .4, y + GH - 2);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fffaf0';
-    ctx.fillRect(x - GW / 2 + 3, y + 2, GW - 6, 8);
+    ctx.fillRect(-PW / 2 + 10, -2, PW - 20, 4);
   }
   g.draw = (ctx, t) => {
-    g.ps.forEach((p, i) => {
-      const off = view(p), c = hatColor(p.id), x0 = cx(i);
+    g.ps.forEach(p => {
+      const x0 = cx(p.i), color = hatColor(p.id);
       ctx.save();
-      ctx.beginPath(); ctx.rect(col * i, 0, col, H); ctx.clip();
-      // Tray on its rail, with a glass waiting when you can drop
+      ctx.beginPath(); ctx.rect(col * p.i, 0, col, H); ctx.clip();
+      ctx.translate(0, p.cam);
+      const tx = trayX(p.i), ty = p.ty;
       ctx.strokeStyle = '#4c3a85'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x0 - amp - 40, TRAY_Y - 30); ctx.lineTo(x0 + amp + 40, TRAY_Y - 30); ctx.stroke();
-      const tx = trayX(p, i);
-      ctx.fillStyle = '#fff3d6';
-      ctx.fillRect(tx - 45, TRAY_Y - 34, 90, 8);
-      if (!p.drop && t >= p.ready) glass(ctx, tx, TRAY_Y - 26 - GH, c);
-      ctx.translate(0, off);
+      ctx.beginPath(); ctx.moveTo(x0 - amp - 60, ty + 4); ctx.lineTo(x0 + amp + 60, ty + 4); ctx.stroke();
+      ctx.fillStyle = '#c9905a';
+      ctx.fillRect(tx - 60, ty, 120, 8);
+      if (t >= p.ready) { ctx.save(); ctx.translate(tx, ty - PH / 2); plate(ctx, color); ctx.restore(); }
       ctx.fillStyle = '#3a2766';
-      ctx.beginPath(); ctx.ellipse(x0, GROUND + 6, GW * .9, 12, 0, 0, Math.PI * 2); ctx.fill();
-      p.stack.forEach((q, k) => glass(ctx, q.x, GROUND - (k + 1) * GH, c));
-      if (p.drop) glass(ctx, p.drop.x, p.drop.y, c);
-      for (const b of p.bits) {
-        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.globalAlpha = .8;
-        glass(ctx, 0, -GH / 2, c);
+      ctx.fillRect(x0 - PW / 2 - 10, BASE, PW + 20, H);
+      ctx.fillStyle = '#ffb627';
+      ctx.fillRect(x0 - PW / 2 - 10, BASE, PW + 20, 6);
+      for (const b of p.plates) {
+        ctx.save(); ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
+        plate(ctx, color);
         ctx.restore();
       }
       ctx.restore();
-      if (p.note && t - p.note.t < 1) label(ctx, p.note.text, x0, TRAY_Y + 60, 30, '#ff5a4f');
-      drawGuy(ctx, p.id, x0 - GW - 14, H - 24, 56);
-      label(ctx, players[p.id].name, x0 + 12, H - 62, 20);
-      label(ctx, `${p.stack.length}`, x0 + 12, H - 26, 28, '#5ee6b8');
+      if (t - p.crash < 1) label(ctx, 'CRASH!', x0, 60, 30, '#ff5a4f');
+      drawGuy(ctx, p.id, x0 - PW / 2 - 4, H - 24, 56);
+      label(ctx, players[p.id].name, x0 + 16, H - 62, 20);
+      label(ctx, height(p), x0 + 16, H - 26, 28, '#5ee6b8');
     });
   };
   return g;

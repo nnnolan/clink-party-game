@@ -4,6 +4,8 @@ const { Server } = require('socket.io');
 
 const app = express();
 app.use(express.static('public'));
+// Physics library for Stack Attack, served locally so the game doesn't depend on a CDN
+app.use('/vendor', express.static(require('path').dirname(require.resolve('matter-js'))));
 const server = http.createServer(app);
 const io = new Server(server);
 const rooms = {};

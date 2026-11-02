@@ -141,12 +141,12 @@ const GAMES = [
   { name: 'Chop Shop', how: 'Chop the side of the log with the glowing ring. Wrong side stuns you. First to the bottom wins.', controls: 'lr', make: () => chopShop() },
   { name: 'Rocket Racers', how: 'Hold left or right to steer, hit BOOST to zoom. First to finish 3 laps wins.', controls: 'steer', make: () => rocketRacers() },
   { name: 'Sumo Coasters', how: 'Hold left or right to turn, hit SHOVE to charge. Knock everyone off the table. It shrinks!', controls: 'shove', make: () => sumoCoasters() },
-  { name: 'Stack Attack', how: 'Tap to drop a glass from the swinging tray. Lean too far and the stack topples. Tallest stack wins.', controls: 'tap', make: () => stackAttack() },
+  { name: 'Stack Attack', how: 'Tap to drop a plate from the swinging tray. Real physics: a wobbly tower will come crashing down. Tallest tower wins.', controls: 'tap', make: () => stackAttack() },
   { name: 'Hot Seat', how: 'A bomb gets passed around. If it lands on you, tap PASS to throw it to someone random. Nobody knows when it blows!', controls: 'pass', make: () => hotSeat() },
   { name: 'Head Count', how: 'A crowd of drinks marches past. Count the ones we ask for, then lock in your number. Closest wins.', controls: 'count', make: () => headCount() },
   { name: 'Long Shot Derby', how: 'Bet on a horse, then mash CHEER to push it home. Long odds let you hand out more sips!', controls: 'bet', make: () => longShot() },
   { name: 'Conga Line', how: 'Hold left or right to steer. Your line grows behind you. Hit any line or the wall and you are out.', controls: 'lr', make: () => congaLine() },
-  { name: 'Happy Hour', how: 'Run left and right to catch falling limes. Gold limes are worth 3. Slam into people to knock theirs loose!', controls: 'lr', make: () => happyHour() },
+  { name: 'Happy Hour', how: 'Run left and right, JUMP for the high ones. Gold limes are worth 3. Slam into people to knock theirs loose!', controls: 'jump', make: () => happyHour() },
   { name: 'Spill Zone', how: 'Steer around the bar spilling your drink everywhere. Cover the most floor in 30 seconds.', controls: 'lr', make: () => spillZone() },
   { name: 'Tug of War', how: 'Two teams. Mash PULL to drag the rope to your side. Top puller on the winning team wins.', controls: 'tap', make: () => tugOfWar(), allow: n => n % 2 === 0 },
 ];
@@ -180,6 +180,7 @@ const MOCKS = {
   lr: '<div><b>◀</b><b>▶</b></div>',
   steer: '<div><b>◀</b><b>▶</b></div><b class="boost">BOOST</b>',
   shove: '<div><b>◀</b><b>▶</b></div><b class="boost">SHOVE</b>',
+  jump: '<div><b>◀</b><b>▶</b></div><b class="boost">JUMP</b>',
   pass: '<b style="background:#ff5a4f; color:#fff">PASS!</b>',
   count: '<b class="fill" style="color:#fff3d6; font-size:64px">12</b><div style="flex:.6"><b>−</b><b>+</b></div><b class="boost">LOCK IN</b>',
   bet: '<b class="opt">#1 · 2-1</b><b class="opt">#2 · 9-1</b><b class="opt">#3 · 5-1</b><b class="boost">CHEER!</b>',
@@ -198,11 +199,11 @@ function quickDraw() {
   const g = { drawn: false, out: new Set(), done: false, t: [] };
   g.start = () => {
     show('<h1>Quick Draw</h1><p>Wait for DRAW, then tap. Early taps are out.</p>');
-    sendAll('button', { label: 'WAIT' });
+    sendAll('button', { label: 'WAIT', color: '#ff5a4f' });
     g.t.push(setTimeout(() => {
       g.drawn = true;
       show('<h1 class="big">DRAW!</h1>');
-      ids().filter(i => !g.out.has(i)).forEach(i => send(i, 'button', { label: 'TAP!' }));
+      ids().filter(i => !g.out.has(i)).forEach(i => send(i, 'button', { label: 'TAP!', color: '#5ee6b8' }));
       g.t.push(setTimeout(() => end(null), 5000));
     }, 2000 + Math.random() * 3000));
   };
@@ -284,6 +285,7 @@ function mash() {
 function stopwatch() {
   const LIMIT = 10000;
   const g = { times: {}, done: false };
+  const fmt = t => t == null ? 'BUST' : (t / 1000).toFixed(2);
   g.start = () => {
     sendAll('stopwatch', { count: COUNTDOWN, limit: LIMIT });
     const t0 = Date.now();
@@ -291,7 +293,7 @@ function stopwatch() {
       const el = Date.now() - t0 - COUNTDOWN;
       const clock = el < 0 ? `<h1>Get ready ${Math.ceil(-el / 1000)}</h1>` : `<div class="big ${el > 8000 ? 'hot' : ''}">${(Math.min(el, LIMIT) / 1000).toFixed(2)}</div>`;
       show(`${clock}<p>Stop as close to 10.00 as you dare. Go over and you bust.</p>` +
-        crew(i => `<div>${i in g.times ? 'Stopped' : '...'}</div>`));
+        crew(i => `<div class="${i in g.times && g.times[i] == null ? 'hot' : ''}" style="font-size:34px">${i in g.times ? fmt(g.times[i]) : '...'}</div>`));
     }, 50);
     g.timer = setTimeout(end, COUNTDOWN + LIMIT + 1500);
   };
@@ -303,7 +305,6 @@ function stopwatch() {
   function end() {
     if (g.done) return;
     g.done = true; clearInterval(g.tick); clearTimeout(g.timer);
-    const fmt = t => t == null ? 'BUST' : (t / 1000).toFixed(2);
     const order = ids().sort((a, b) => (g.times[b] ?? -1) - (g.times[a] ?? -1));
     show(`<h1>Results</h1>` + order.map(i => `<div class="row"><span>${face(i, 44)} ${esc(players[i].name)}</span><span class="${g.times[i] == null ? 'hot' : ''}">${fmt(g.times[i])}</span></div>`).join(''));
     const best = order[0];
@@ -394,5 +395,6 @@ function podium() {
   ids().forEach(id => send(id, 'wait', { text: `You finished #${placeOf(id)} with ${sips(scores[id])}. Cheers!` }));
 }
 </script>
+<script src="/vendor/matter.min.js"></script>
 <script src="/arcade.js"></script>
 <script src="/arcade2.js"></script>
