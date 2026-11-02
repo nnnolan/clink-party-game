@@ -76,7 +76,7 @@ const PROMPTS = [
   'Most likely to become famous for something dumb',
 ];
 const socket = io();
-let code = '', players = {}, scores = {}, given = {}, gained = {}, last = {}, phase = 'lobby', round = 0, game = null, assign = null, deck = [];
+let code = '', players = {}, scores = {}, given = {}, gained = {}, last = {}, phase = 'lobby', round = 0, rounds = 0, game = null, assign = null, deck = [];
 
 const $ = document.getElementById('screen');
 const show = html => { $.innerHTML = html; };
@@ -119,19 +119,22 @@ function lobby() {
   document.getElementById('qr').innerHTML = qr.createSvgTag(6);
 }
 
-// Every minigame, with its how-to card. controls: tap | lr | steer | vote (draws the phone mockup)
+// Every minigame, with its how-to card. controls: tap | lr | steer | shove | vote (draws the phone mockup).
+// allow(playerCount): optional, leaves the game out of the deck when it can't be played fairly.
+// mostLikely() is out of rotation for now; add it back with controls: 'vote'.
 const GAMES = [
   { name: 'Quick Draw', how: 'Wait for DRAW!, then tap first. Tap too early and you are out.', controls: 'tap', make: () => quickDraw() },
-  { name: 'Most Likely To', how: 'Vote for the friend who fits the prompt best. Most votes wins.', controls: 'vote', make: () => mostLikely() },
   { name: 'Mash', how: 'Tap as fast as you can for 5 seconds. Most taps wins.', controls: 'tap', make: () => mash() },
   { name: 'Stopwatch', how: 'Stop the clock as close to 10.00 as you dare. Go over and you bust.', controls: 'tap', make: () => stopwatch() },
   { name: 'Bar Hop', how: 'Tap to jump over the gaps. Last one standing wins.', controls: 'tap', make: () => barHop() },
   { name: 'Fizz Flap', how: 'Tap to flap through the pipes. Last one standing wins.', controls: 'tap', make: () => fizzFlap() },
   { name: 'Chop Shop', how: 'Chop the side of the log with the glowing ring. Wrong side stuns you. First to the bottom wins.', controls: 'lr', make: () => chopShop() },
   { name: 'Rocket Racers', how: 'Hold left or right to steer, hit BOOST to zoom. First to finish 3 laps wins.', controls: 'steer', make: () => rocketRacers() },
+  { name: 'Sumo Coasters', how: 'Hold left or right to turn, hit SHOVE to charge. Knock everyone off the table. It shrinks!', controls: 'shove', make: () => sumoCoasters() },
+  { name: 'Stack Attack', how: 'Tap to drop a glass from the swinging tray. Lean too far and the stack topples. Tallest stack wins.', controls: 'tap', make: () => stackAttack() },
+  { name: 'Tug of War', how: 'Two teams. Mash PULL to drag the rope to your side. Top puller on the winning team wins.', controls: 'tap', make: () => tugOfWar(), allow: n => n % 2 === 0 },
 ];
-// Never repeat a game within one night, so rounds are capped at the number of games
-const totalRounds = () => Math.min(ROUNDS, GAMES.length);
+const allowed = (info, n) => !info.allow || info.allow(n);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 function newGame() { sendAll('customize'); lobby(); }
@@ -139,15 +142,19 @@ function start() {
   round = 0; given = {}; gained = {};
   Object.keys(scores).forEach(i => scores[i] = 0);
   ids().forEach(pushStats);
-  deck = shuffle(GAMES.slice());
+  // Never repeat a game within one night, so rounds are capped at the size of the deck
+  deck = shuffle(GAMES.filter(info => allowed(info, ids().length)));
+  rounds = Math.min(ROUNDS, deck.length);
   nextRound();
 }
 
 function nextRound() {
   round++;
-  if (round > totalRounds()) return lobby();
+  // Player count can change mid-night, so skip games that no longer fit
+  const i = deck.findLastIndex(info => allowed(info, ids().length));
+  if (i < 0) { rounds = --round; return podium(); }
   phase = 'intro';
-  const info = deck.pop();
+  const info = deck.splice(i, 1)[0];
   howTo(info);
   setTimeout(() => { phase = 'play'; game = info.make(); game.start(); }, INTRO_MS);
 }
@@ -156,10 +163,11 @@ const MOCKS = {
   tap: '<b>TAP</b>',
   lr: '<div><b>◀</b><b>▶</b></div>',
   steer: '<div><b>◀</b><b>▶</b></div><b class="boost">BOOST</b>',
+  shove: '<div><b>◀</b><b>▶</b></div><b class="boost">SHOVE</b>',
   vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
 };
 function howTo(info) {
-  show(`<div class="intro"><div><div class="kicker">Round ${round} of ${totalRounds()}</div><h1>${info.name}</h1><p>${info.how}</p></div>
+  show(`<div class="intro"><div><div class="kicker">Round ${round} of ${rounds}</div><h1>${info.name}</h1><p>${info.how}</p></div>
       <div class="mock">${MOCKS[info.controls]}</div></div>
     <div class="timer"><i style="animation-duration:${INTRO_MS}ms"></i></div>
     <div class="parade">${ids().map((i, k) => `<div class="hop" style="animation-delay:${k * 90}ms">${face(i, 70)}</div>`).join('')}</div>`);
@@ -336,11 +344,11 @@ const placeOf = id => 1 + Object.keys(players).filter(i => scores[i] < scores[id
 const ranked = () => Object.keys(players).sort((a, b) => scores[a] - scores[b]);
 
 function board() {
-  if (round >= totalRounds()) return podium();
+  if (round >= rounds) return podium();
   phase = 'board';
   const rows = ranked().map(id => `<div class="row"><b>${placeOf(id)}. ${face(id, 44)} ${esc(players[id].name)} ${gained[id] ? `<em>+${gained[id]}</em>` : ''}</b>
     <b><span class="sips">${'<i></i>'.repeat(Math.min(scores[id], 20))}</span>${scores[id]}</b></div>`).join('');
-  show(`<h1>Round ${round} of ${totalRounds()}</h1><p>Lowest sip score wins</p>${rows}`);
+  show(`<h1>Round ${round} of ${rounds}</h1><p>Lowest sip score wins</p>${rows}`);
   sendAll('wait', { text: 'Check the screen' });
   setTimeout(nextRound, 6000);
 }

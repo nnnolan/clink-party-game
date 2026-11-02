@@ -148,10 +148,10 @@ function stopPad({ count, limit }) {
   }, 30);
 }
 
-// Left/right controller. hold: also report releases (steering). boost: extra button with a cooldown in ms.
-function pad({ hold, boost }) {
+// Left/right controller. hold: also report releases (steering). boost: extra button with a cooldown in ms, named by label.
+function pad({ hold, boost, label = 'BOOST' }) {
   ui.innerHTML = `<div class="pad ${boost ? 'boost' : ''}"><button data-s="L">◀</button><button data-s="R">▶</button></div>` +
-    (boost ? '<button class="boost" id="boost">BOOST</button>' : '');
+    (boost ? `<button class="boost" id="boost">${esc(label)}</button>` : '');
   ui.querySelectorAll('[data-s]').forEach(b => {
     b.onpointerdown = () => { b.classList.add('on'); socket.emit('input', { press: b.dataset.s }); };
     b.onpointerup = b.onpointercancel = () => { b.classList.remove('on'); if (hold) socket.emit('input', { release: b.dataset.s }); };
@@ -167,7 +167,7 @@ function pad({ hold, boost }) {
   tick = setInterval(() => {
     const left = ready - performance.now();
     bb.disabled = left > 0;
-    bb.textContent = left > 0 ? `BOOST ${(left / 1000).toFixed(1)}` : 'BOOST';
+    bb.textContent = left > 0 ? `${label} ${(left / 1000).toFixed(1)}` : label;
   }, 100);
 }
 
@@ -182,7 +182,7 @@ socket.on('layout', ({ layout, data }) => {
   if (layout === 'customize') customize();
   if (layout === 'wait') wait(data.text);
   if (layout === 'button') {
-    ui.innerHTML = `<button class="big" id="b">${esc(data.label)}</button>`;
+    ui.innerHTML = `<button class="big" id="b" ${data.color ? `style="background:${esc(data.color)}"` : ''}>${esc(data.label)}</button>`;
     document.getElementById('b').onpointerdown = () => socket.emit('input', { tap: true });
   }
   if (layout === 'pick') {

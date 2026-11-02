@@ -400,3 +400,266 @@ function rocketRacers() {
   };
   return g;
 }
+
+// Shared by the bumping games: push overlapping discs apart and trade speed along the hit direction
+function bump(ps, radius, kick) {
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+    const a = ps[i], b = ps[j];
+    if (a.dead || b.dead) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (!d || d >= radius * 2) continue;
+    const nx = dx / d, ny = dy / d, push = (radius * 2 - d) / 2;
+    a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+    const va = a.vx * nx + a.vy * ny, vb = b.vx * nx + b.vy * ny;
+    if (va - vb > 0) {
+      const k = va - vb + kick;
+      a.vx -= nx * k; a.vy -= ny * k; b.vx += nx * k; b.vy += ny * k;
+    }
+  }
+}
+
+// ---- Sumo Coasters: slide around a shrinking table, shove everyone off ----
+function sumoCoasters() {
+  const CX = W / 2, CY = H / 2, R0 = 400, RMIN = 170, DISC = 36, MAX_S = 50, SHOVE = 420, SHOVE_CD = 2.5;
+  const g = { done: false, out: [] };
+  let R = R0;
+  // Start in a ring facing the middle, so the first few seconds are a pile-up
+  g.ps = ids().map((id, i, all) => {
+    const a = i / all.length * Math.PI * 2;
+    return { id, x: CX + Math.cos(a) * 200, y: CY + Math.sin(a) * 200, a: a + Math.PI, vx: 0, vy: 0, left: false, right: false, ready: 0, shoved: -9, dead: false, fell: 0 };
+  });
+
+  g.start = () => {
+    sendAll('pad', { hold: true, boost: SHOVE_CD * 1000, label: 'SHOVE' });
+    arena(g, 'Sumo Coasters', 'Hold left/right to turn, SHOVE to charge. Last one on the table wins.');
+    g.cap = setTimeout(() => {
+      const alive = g.ps.filter(p => !p.dead);
+      const best = alive.reduce((a, b) => Math.hypot(a.x - CX, a.y - CY) <= Math.hypot(b.x - CX, b.y - CY) ? a : b);
+      wrapUp(g, best.id, 'held the middle of the table');
+    }, COUNTDOWN + MAX_S * 1000);
+  };
+  g.input = (id, d) => {
+    const p = g.ps.find(q => q.id === id);
+    if (!p || p.dead) return;
+    if (d.press === 'L') p.left = true;
+    if (d.press === 'R') p.right = true;
+    if (d.release === 'L') p.left = false;
+    if (d.release === 'R') p.right = false;
+    if (d.boost && g.t > 0 && g.t >= p.ready) {
+      p.vx += Math.cos(p.a) * SHOVE; p.vy += Math.sin(p.a) * SHOVE;
+      p.ready = g.t + SHOVE_CD; p.shoved = g.t;
+    }
+  };
+  g.step = (dt, t) => {
+    R = t < 8 ? R0 : Math.max(RMIN, R0 - (t - 8) * 9);
+    for (const p of g.ps) {
+      if (p.dead) { p.fell += dt; p.x += p.vx * dt; p.y += p.vy * dt; continue; }
+      p.a += (p.right - p.left) * 3.6 * dt;
+      // Constant thrust + friction: slippery, tops out around 270
+      p.vx += Math.cos(p.a) * 380 * dt; p.vy += Math.sin(p.a) * 380 * dt;
+      const f = Math.pow(.25, dt);
+      p.vx *= f; p.vy *= f;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    bump(g.ps, DISC, 90);
+    for (const p of g.ps) if (!p.dead && Math.hypot(p.x - CX, p.y - CY) > R + DISC * .3) knockOut(g, p);
+  };
+  g.draw = (ctx, t) => {
+    ctx.fillStyle = 'rgba(255,90,79,.12)';
+    ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a2766';
+    ctx.strokeStyle = '#fff3d6';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#4c3a85';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(CX, CY, R * .6, 0, Math.PI * 2); ctx.stroke();
+    // Fallen players shrink away; living ones on top
+    for (const p of [...g.ps].sort((a, b) => b.dead - a.dead)) {
+      const s = p.dead ? Math.max(0, 1 - p.fell * 1.5) : 1;
+      if (!s) continue;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(s, s);
+      ctx.rotate(p.a);
+      if (t - p.shoved < .3) {
+        ctx.fillStyle = '#ffb627';
+        ctx.beginPath(); ctx.moveTo(-DISC, -14); ctx.lineTo(-DISC - 40, 0); ctx.lineTo(-DISC, 14); ctx.fill();
+      }
+      ctx.fillStyle = hatColor(p.id);
+      ctx.strokeStyle = '#fff3d6';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, DISC, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff3d6';
+      ctx.beginPath(); ctx.moveTo(DISC + 14, 0); ctx.lineTo(DISC - 2, -10); ctx.lineTo(DISC - 2, 10); ctx.fill();
+      ctx.restore();
+      drawGuy(ctx, p.id, p.x, p.y + 18 * s, 54 * s, p.dead ? .5 : 1);
+      if (!p.dead) label(ctx, players[p.id].name, p.x, p.y - 58, 20);
+    }
+    label(ctx, `${g.ps.filter(p => !p.dead).length} left`, W - 90, 50, 30);
+  };
+  return g;
+}
+
+// ---- Stack Attack: drop glasses from a swinging tray, tallest stack wins ----
+function stackAttack() {
+  const GW = 64, GH = 44, MAX_S = 25, TRAY_Y = 140, GROUND = H - 100, GRAV = 2400;
+  const g = { done: false };
+  g.ps = ids().map(id => ({ id, stack: [], drop: null, ready: 0, ang: Math.random() * 6, bits: [], note: null }));
+  const n = g.ps.length, col = W / n, amp = Math.min(col * .32, 110);
+  const cx = i => col * (i + .5);
+  const trayX = (p, i) => cx(i) + amp * Math.sin(p.ang);
+  // Scroll each column up as its stack grows, keeping room between the tray and the top glass
+  const view = p => Math.max(0, p.stack.length * GH - (GROUND - TRAY_Y - 260));
+  const flash = (p, text, t) => { p.note = { text, t }; };
+  const shatter = (p, x, y, t) => p.bits.push({ x, y, vx: rand(-250, 250), vy: rand(-500, -200), r: 0, vr: rand(-8, 8) });
+
+  g.start = () => {
+    sendAll('button', { label: 'DROP' });
+    arena(g, 'Stack Attack', 'Tap to drop a glass. Miss and it smashes. Lean too far and the whole stack topples!');
+    g.cap = setTimeout(() => {
+      const best = Math.max(...g.ps.map(p => p.stack.length));
+      wrapUp(g, pick(g.ps.filter(p => p.stack.length === best)).id, `stacked ${best} glass${best === 1 ? '' : 'es'}`);
+    }, COUNTDOWN + MAX_S * 1000);
+  };
+  g.input = (id, d) => {
+    const i = g.ps.findIndex(q => q.id === id), p = g.ps[i];
+    if (!p || !d.tap || g.done || g.t <= 0 || p.drop || g.t < p.ready) return;
+    p.drop = { x: trayX(p, i), y: TRAY_Y - view(p), vy: 0 };
+  };
+  g.step = (dt, t) => g.ps.forEach((p, i) => {
+    // Tray swings faster as the stack grows
+    p.ang += (1.8 + .22 * p.stack.length) * dt;
+    for (const b of p.bits) { b.vy += GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; }
+    p.bits = p.bits.filter(b => b.y < GROUND + 400);
+    if (!p.drop) return;
+    const top = GROUND - p.stack.length * GH;
+    p.drop.vy += GRAV * dt;
+    p.drop.y += p.drop.vy * dt;
+    if (p.drop.y + GH < top) return;
+    const { x } = p.drop, h = p.stack.length;
+    p.drop = null;
+    const ref = h ? p.stack[h - 1].x : cx(i);
+    if (Math.abs(x - ref) > (h ? GW * .7 : GW * .8)) {
+      shatter(p, x, top - GH, t);
+      p.ready = t + 1;
+      return flash(p, 'SMASH!', t);
+    }
+    p.stack.push({ x });
+    // Balance: if the stack's average lean gets too far from the base, it all comes down
+    const lean = p.stack.reduce((s, q) => s + q.x, 0) / p.stack.length - cx(i);
+    if (p.stack.length >= 3 && Math.abs(lean) > GW * .6) {
+      p.stack.forEach((q, k) => p.bits.push({ x: q.x, y: GROUND - (k + 1) * GH, vx: Math.sign(lean) * rand(100, 400), vy: rand(-300, 0), r: 0, vr: Math.sign(lean) * rand(2, 6) }));
+      p.stack = [];
+      p.ready = t + 1;
+      flash(p, 'TOPPLED!', t);
+    }
+  });
+  function glass(ctx, x, y, color) {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#fff3d6';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - GW / 2, y); ctx.lineTo(x + GW / 2, y); ctx.lineTo(x + GW * .4, y + GH - 2); ctx.lineTo(x - GW * .4, y + GH - 2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(x - GW / 2 + 3, y + 2, GW - 6, 8);
+  }
+  g.draw = (ctx, t) => {
+    g.ps.forEach((p, i) => {
+      const off = view(p), c = hatColor(p.id), x0 = cx(i);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(col * i, 0, col, H); ctx.clip();
+      // Tray on its rail, with a glass waiting when you can drop
+      ctx.strokeStyle = '#4c3a85'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x0 - amp - 40, TRAY_Y - 30); ctx.lineTo(x0 + amp + 40, TRAY_Y - 30); ctx.stroke();
+      const tx = trayX(p, i);
+      ctx.fillStyle = '#fff3d6';
+      ctx.fillRect(tx - 45, TRAY_Y - 34, 90, 8);
+      if (!p.drop && t >= p.ready) glass(ctx, tx, TRAY_Y - 26 - GH, c);
+      ctx.translate(0, off);
+      ctx.fillStyle = '#3a2766';
+      ctx.beginPath(); ctx.ellipse(x0, GROUND + 6, GW * .9, 12, 0, 0, Math.PI * 2); ctx.fill();
+      p.stack.forEach((q, k) => glass(ctx, q.x, GROUND - (k + 1) * GH, c));
+      if (p.drop) glass(ctx, p.drop.x, p.drop.y, c);
+      for (const b of p.bits) {
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.globalAlpha = .8;
+        glass(ctx, 0, -GH / 2, c);
+        ctx.restore();
+      }
+      ctx.restore();
+      if (p.note && t - p.note.t < 1) label(ctx, p.note.text, x0, TRAY_Y + 60, 30, '#ff5a4f');
+      drawGuy(ctx, p.id, x0 - GW - 14, H - 24, 56);
+      label(ctx, players[p.id].name, x0 + 12, H - 62, 20);
+      label(ctx, `${p.stack.length}`, x0 + 12, H - 26, 28, '#5ee6b8');
+    });
+  };
+  return g;
+}
+
+// ---- Tug of War: two even teams mash to drag the rope. Only dealt with an even player count. ----
+function tugOfWar() {
+  const GOAL = 320, PULL = 10, MAX_S = 20, GROUND = 640;
+  const g = { done: false, pos: 0, taps: {}, jig: {} };
+  const all = shuffle(ids()), half = all.length / 2;
+  // pos < 0 means the rope is moving left (toward Pink)
+  const teams = [
+    { name: 'Pink', color: '#ff4f8b', ids: all.slice(0, half), dir: -1 },
+    { name: 'Mint', color: '#5ee6b8', ids: all.slice(half), dir: 1 },
+  ];
+  const teamOf = id => teams.find(t => t.ids.includes(id));
+  const win = team => {
+    const top = team.ids.reduce((a, b) => (g.taps[a] || 0) >= (g.taps[b] || 0) ? a : b);
+    wrapUp(g, top, `top puller for Team ${team.name} (${g.taps[top] || 0} pulls)`);
+  };
+
+  g.start = () => {
+    teams.forEach(t => t.ids.forEach(id => send(id, 'button', { label: `PULL! Team ${t.name}`, color: t.color })));
+    arena(g, 'Tug of War', 'Mash PULL to drag the rope to your side!');
+    g.cap = setTimeout(() => win(g.pos === 0 ? pick(teams) : teams[g.pos < 0 ? 0 : 1]), COUNTDOWN + MAX_S * 1000);
+  };
+  g.input = (id, d) => {
+    const team = teamOf(id);
+    if (!team || !d.tap || g.done || g.t <= 0) return;
+    g.taps[id] = (g.taps[id] || 0) + 1;
+    g.jig[id] = g.t;
+    // Each tap pulls by PULL split across the team, so team size never matters
+    g.pos += team.dir * PULL / team.ids.length;
+    if (Math.abs(g.pos) >= GOAL) win(teams[g.pos < 0 ? 0 : 1]);
+  };
+  g.step = () => {};
+  g.draw = (ctx, t) => {
+    const mid = W / 2;
+    ctx.fillStyle = '#3a2766';
+    ctx.fillRect(0, GROUND, W, H - GROUND);
+    teams.forEach(team => {
+      // Win lines: the rope's flag has to reach your team's line
+      const x = mid + team.dir * GOAL;
+      ctx.fillStyle = team.color;
+      ctx.fillRect(x - 4, GROUND - 260, 8, 270);
+      const pulls = team.ids.reduce((s, id) => s + (g.taps[id] || 0), 0);
+      label(ctx, `Team ${team.name}`, mid + team.dir * 520, 80, 40, team.color);
+      label(ctx, `${pulls} pulls`, mid + team.dir * 520, 124, 26);
+    });
+    ctx.setLineDash([12, 12]); ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(mid, GROUND - 260); ctx.lineTo(mid, GROUND + 10); ctx.stroke(); ctx.setLineDash([]);
+    const ropeY = GROUND - 80;
+    ctx.strokeStyle = '#c9905a'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(60 + g.pos, ropeY); ctx.lineTo(W - 60 + g.pos, ropeY); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#ffb627';
+    ctx.beginPath(); ctx.moveTo(mid + g.pos, ropeY); ctx.lineTo(mid + g.pos - 22, ropeY + 50); ctx.lineTo(mid + g.pos + 22, ropeY + 50); ctx.fill();
+    // Players line up along their half of the rope and lean back, jolting when they pull
+    teams.forEach(team => team.ids.forEach((id, k) => {
+      const x = mid + g.pos + team.dir * (170 + k * 88);
+      const jolt = t - (g.jig[id] ?? -9) < .12 ? 8 : 0;
+      ctx.save();
+      ctx.translate(x + team.dir * jolt, GROUND);
+      ctx.rotate(team.dir * .18);
+      drawGuy(ctx, id, 0, 0, 80);
+      ctx.restore();
+      label(ctx, players[id].name, x, GROUND + 40, 22, team.color);
+    }));
+  };
+  return g;
+}
