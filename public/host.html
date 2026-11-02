@@ -1,0 +1,370 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clink!</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+body { margin: 0; background: #1a1033; color: #fff3d6; font: 28px system-ui, sans-serif; text-align: center; padding: 5vh 8vw; }
+h1 { font: 44px 'Press Start 2P', monospace; color: #ffb627; line-height: 1.4; }
+.big { font-size: 140px; color: #5ee6b8; }
+.chip { display: inline-block; background: #2b1b5a; border-radius: 999px; padding: 8px 22px; margin: 6px; }
+.crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.crew figure { margin: 0; padding: 10px 14px; background: #2b1b5a; border-radius: 16px; font-size: 22px; }
+.crew figure svg { display: block; margin: 0 auto 4px; }
+.row { display: flex; align-items: center; justify-content: space-between; max-width: 700px; margin: 10px auto; padding: 6px 24px; background: #2b1b5a; border-radius: 12px; }
+.row span:first-child { display: flex; align-items: center; gap: 14px; }
+button { font: inherit; background: #ff4f8b; color: #fff; border: 0; border-radius: 12px; padding: 14px 32px; }
+button:disabled { opacity: .4; }
+#qr svg { background: #fff; padding: 12px; border-radius: 12px; }
+.bar { height: 14px; margin: 6px 0; background: #1a1033; border-radius: 7px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #5ee6b8; transition: width .1s; }
+.hot { color: #ff5a4f; }
+@keyframes hop { to { transform: translateY(-14px); } }
+@keyframes drain { from { width: 100%; } to { width: 0; } }
+@keyframes rise { from { height: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes fall { to { transform: translateY(115vh) rotate(720deg); } }
+.hop { animation: hop .5s ease-in-out infinite alternate; }
+
+/* How-to card */
+.intro { display: grid; grid-template-columns: 1fr auto; gap: 60px; align-items: center; max-width: 1150px; margin: 4vh auto 0; text-align: left; }
+.intro h1 { font-size: 60px; margin: 8px 0 20px; }
+.intro p { font-size: 36px; line-height: 1.4; margin: 0; }
+.kicker { color: #5ee6b8; text-transform: uppercase; letter-spacing: .15em; font-size: 22px; }
+.mock { width: 210px; height: 390px; border: 6px solid #fff3d6; border-radius: 34px; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; background: #1a1033; box-sizing: border-box; }
+.mock b { flex: 1; display: flex; align-items: center; justify-content: center; background: #ffb627; color: #1a1033; border-radius: 12px; font-size: 28px; }
+.mock div { flex: 1; display: flex; gap: 10px; }
+.mock .boost { flex: .35; background: #ff4f8b; color: #fff; font-size: 20px; }
+.mock .opt { flex: none; height: 52px; background: #ff4f8b; color: #fff; font-size: 18px; }
+.mock .fill { background: none; }
+.timer { height: 12px; background: #2b1b5a; border-radius: 6px; overflow: hidden; max-width: 1150px; margin: 50px auto 0; }
+.timer i { display: block; height: 100%; background: #ffb627; animation: drain linear forwards; }
+.parade { display: flex; justify-content: center; gap: 14px; margin-top: 40px; }
+
+/* Leaderboard */
+.row b { font-weight: normal; display: flex; align-items: center; gap: 12px; }
+.row em { font-style: normal; background: #ff4f8b; color: #fff; border-radius: 999px; padding: 2px 12px; font-size: 20px; animation: pop .4s .3s both; }
+.sips { display: flex; gap: 4px; }
+.sips i { width: 10px; height: 22px; border-radius: 3px; background: #ffb627; }
+
+/* Final podium */
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 22px; margin: 20px 0 30px; }
+.spot { width: 230px; display: flex; flex-direction: column; align-items: center; }
+.spot .who { animation: pop .5s both; }
+.block { width: 100%; box-sizing: border-box; border-radius: 16px 16px 0 0; background: #2b1b5a; padding-top: 16px; font-size: 24px; overflow: hidden; animation: rise .9s ease-out both; }
+.place { font: 40px 'Press Start 2P', monospace; color: #ffb627; margin-bottom: 10px; }
+.p1 .block { height: 270px; background: #ffb627; color: #1a1033; }
+.p1 .place { color: #1a1033; }
+.p2 .block { height: 190px; }
+.p3 .block { height: 130px; }
+.awards { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.award { background: #2b1b5a; border-radius: 14px; padding: 12px 22px; font-size: 22px; animation: pop .5s 2.4s both; }
+.award small { display: block; color: #5ee6b8; text-transform: uppercase; letter-spacing: .1em; font-size: 15px; }
+.confetti i { position: fixed; top: -30px; width: 12px; height: 20px; border-radius: 3px; animation: fall linear infinite; pointer-events: none; }
+</style>
+<div id="screen"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/avatar.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const ROUNDS = 10, SIPS = 3, MAX_PER = 2, ASSIGN_MS = 10000, INTRO_MS = 7000;
+const PROMPTS = [
+  'Most likely to be late to their own party',
+  'Most likely to win a fight with a goose',
+  'Most likely to text their ex tonight',
+  'Most likely to cry at a commercial',
+  'Most likely to become famous for something dumb',
+];
+const socket = io();
+let code = '', players = {}, scores = {}, given = {}, gained = {}, last = {}, phase = 'lobby', round = 0, game = null, assign = null, deck = [];
+
+const $ = document.getElementById('screen');
+const show = html => { $.innerHTML = html; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const ids = () => Object.keys(players).filter(i => players[i].connected);
+const others = id => ids().filter(i => i !== id).map(i => ({ id: i, name: players[i].name, avatar: players[i].avatar }));
+const face = (id, px) => Avatar.svg(players[id].avatar, px);
+function send(id, layout, data = {}) { last[id] = { layout, data }; socket.emit('layout', { id, layout, data }); }
+const sendAll = (layout, data) => ids().forEach(id => send(id, layout, data));
+// Header bar stats on the phone (not saved in last[], so it never replaces the phone's screen)
+const pushStats = id => socket.emit('layout', { id, layout: 'stats', data: { sips: scores[id] || 0, given: given[id] || 0 } });
+
+socket.emit('host:create', c => { code = c; lobby(); });
+
+socket.on('player:joined', ({ id, name }) => {
+  players[id] = { id, name, connected: true, avatar: players[id]?.avatar || Avatar.random() };
+  scores[id] ??= 0;
+  pushStats(id);
+  if (phase === 'lobby') { send(id, 'customize'); lobby(); }
+  else if (last[id]) send(id, last[id].layout, last[id].data);
+  else send(id, 'wait', { text: 'Joined. You play next round.' });
+});
+socket.on('player:status', ({ id, connected }) => { if (players[id]) players[id].connected = connected; if (phase === 'lobby') lobby(); });
+socket.on('input', ({ id, data }) => {
+  if (!players[id]) return;
+  if (data.avatar) { players[id].avatar = Avatar.fix(data.avatar); if (phase === 'lobby') lobby(); return; }
+  if (phase === 'play' && game) game.input(id, data);
+  else if (phase === 'assign' && assign && id === assign.winner) assignInput(data);
+});
+
+function lobby() {
+  phase = 'lobby';
+  const url = location.origin + '/play.html?code=' + code;
+  show(`<h1>Clink!</h1><p>Room ${code}</p><div id="qr"></div><p>${url}</p>
+    <div class="crew">${Object.values(players).map(p => `<figure style="opacity:${p.connected ? 1 : .4}">${Avatar.svg(p.avatar, 90)}${esc(p.name)}</figure>`).join('')}</div>
+    <p>Sips are just points. Drink at your own pace, or swap in water.</p>
+    <button onclick="start()" ${ids().length < 2 ? 'disabled' : ''}>Start (everyone is 21+)</button>`);
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  document.getElementById('qr').innerHTML = qr.createSvgTag(6);
+}
+
+// Every minigame, with its how-to card. controls: tap | lr | steer | vote (draws the phone mockup)
+const GAMES = [
+  { name: 'Quick Draw', how: 'Wait for DRAW!, then tap first. Tap too early and you are out.', controls: 'tap', make: () => quickDraw() },
+  { name: 'Most Likely To', how: 'Vote for the friend who fits the prompt best. Most votes wins.', controls: 'vote', make: () => mostLikely() },
+  { name: 'Mash', how: 'Tap as fast as you can for 5 seconds. Most taps wins.', controls: 'tap', make: () => mash() },
+  { name: 'Stopwatch', how: 'Stop the clock as close to 10.00 as you dare. Go over and you bust.', controls: 'tap', make: () => stopwatch() },
+  { name: 'Bar Hop', how: 'Tap to jump over the gaps. Last one standing wins.', controls: 'tap', make: () => barHop() },
+  { name: 'Fizz Flap', how: 'Tap to flap through the pipes. Last one standing wins.', controls: 'tap', make: () => fizzFlap() },
+  { name: 'Chop Shop', how: 'Chop the side of the log with the glowing ring. Wrong side stuns you. First to the bottom wins.', controls: 'lr', make: () => chopShop() },
+  { name: 'Rocket Racers', how: 'Hold left or right to steer, hit BOOST to zoom. First to finish 3 laps wins.', controls: 'steer', make: () => rocketRacers() },
+];
+// Never repeat a game within one night, so rounds are capped at the number of games
+const totalRounds = () => Math.min(ROUNDS, GAMES.length);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+function newGame() { sendAll('customize'); lobby(); }
+function start() {
+  round = 0; given = {}; gained = {};
+  Object.keys(scores).forEach(i => scores[i] = 0);
+  ids().forEach(pushStats);
+  deck = shuffle(GAMES.slice());
+  nextRound();
+}
+
+function nextRound() {
+  round++;
+  if (round > totalRounds()) return lobby();
+  phase = 'intro';
+  const info = deck.pop();
+  howTo(info);
+  setTimeout(() => { phase = 'play'; game = info.make(); game.start(); }, INTRO_MS);
+}
+
+const MOCKS = {
+  tap: '<b>TAP</b>',
+  lr: '<div><b>◀</b><b>▶</b></div>',
+  steer: '<div><b>◀</b><b>▶</b></div><b class="boost">BOOST</b>',
+  vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
+};
+function howTo(info) {
+  show(`<div class="intro"><div><div class="kicker">Round ${round} of ${totalRounds()}</div><h1>${info.name}</h1><p>${info.how}</p></div>
+      <div class="mock">${MOCKS[info.controls]}</div></div>
+    <div class="timer"><i style="animation-duration:${INTRO_MS}ms"></i></div>
+    <div class="parade">${ids().map((i, k) => `<div class="hop" style="animation-delay:${k * 90}ms">${face(i, 70)}</div>`).join('')}</div>`);
+  sendAll('intro', { name: info.name, how: info.how });
+}
+
+// ---- minigames: each calls finish(winnerId, label) ----
+function quickDraw() {
+  const g = { drawn: false, out: new Set(), done: false, t: [] };
+  g.start = () => {
+    show('<h1>Quick Draw</h1><p>Wait for DRAW, then tap. Early taps are out.</p>');
+    sendAll('button', { label: 'WAIT' });
+    g.t.push(setTimeout(() => {
+      g.drawn = true;
+      show('<h1 class="big">DRAW!</h1>');
+      ids().filter(i => !g.out.has(i)).forEach(i => send(i, 'button', { label: 'TAP!' }));
+      g.t.push(setTimeout(() => end(null), 5000));
+    }, 2000 + Math.random() * 3000));
+  };
+  g.input = id => {
+    if (g.done || g.out.has(id)) return;
+    if (!g.drawn) { g.out.add(id); return send(id, 'wait', { text: 'False start. You are out.' }); }
+    end(id);
+  };
+  function end(id) {
+    if (g.done) return;
+    g.done = true; g.t.forEach(clearTimeout);
+    const pool = ids().filter(i => !g.out.has(i));
+    finish(id ?? pick(pool.length ? pool : ids()), 'fastest draw');
+  }
+  return g;
+}
+
+function mostLikely() {
+  const g = { votes: {}, done: false };
+  g.start = () => {
+    g.prompt = pick(PROMPTS);
+    show(`<h1>${esc(g.prompt)}</h1><p>Vote on your phone.</p>`);
+    ids().forEach(i => send(i, 'pick', { title: g.prompt, options: others(i), single: true }));
+    g.timer = setTimeout(end, 20000);
+  };
+  g.input = (id, d) => {
+    if (g.done || g.votes[id] || !d.pick || d.pick === id || !players[d.pick]) return;
+    g.votes[id] = d.pick;
+    send(id, 'wait', { text: 'Vote locked in.' });
+    if (ids().every(i => g.votes[i])) end();
+  };
+  function end() {
+    if (g.done) return;
+    g.done = true; clearTimeout(g.timer);
+    const tally = {};
+    Object.values(g.votes).forEach(v => tally[v] = (tally[v] || 0) + 1);
+    const max = Math.max(0, ...Object.values(tally));
+    const top = max ? Object.keys(tally).filter(i => tally[i] === max) : ids();
+    finish(pick(top), 'most votes');
+  }
+  return g;
+}
+
+// Phones run their own countdown + clock and report results, so wifi lag doesn't matter.
+// The TV clock below is just for show.
+const COUNTDOWN = 3000;
+const crew = inner => `<div class="crew">${ids().map(i => `<figure>${face(i, 90)}${esc(players[i].name)}${inner(i)}</figure>`).join('')}</div>`;
+
+function mash() {
+  const MS = 5000;
+  const g = { taps: {}, done: false };
+  g.start = () => {
+    ids().forEach(i => g.taps[i] = 0);
+    sendAll('mash', { count: COUNTDOWN, ms: MS });
+    const t0 = Date.now();
+    g.tick = setInterval(() => {
+      const el = Date.now() - t0;
+      const title = el < COUNTDOWN ? `Mash in ${Math.ceil((COUNTDOWN - el) / 1000)}` : el < COUNTDOWN + MS ? `MASH! ${((COUNTDOWN + MS - el) / 1000).toFixed(1)}` : 'Time!';
+      const max = Math.max(20, ...Object.values(g.taps));
+      show(`<h1>${title}</h1><p>Tap your phone as fast as you can</p>` +
+        crew(i => `<div class="bar"><i style="width:${100 * (g.taps[i] || 0) / max}%"></i></div>${g.taps[i] || 0}`));
+    }, 100);
+    g.timer = setTimeout(end, COUNTDOWN + MS + 1500);
+  };
+  g.input = (id, d) => {
+    if (g.done || typeof d.mash !== 'number') return;
+    g.taps[id] = Math.min(150, Math.max(g.taps[id] || 0, Math.floor(d.mash)));
+  };
+  function end() {
+    if (g.done) return;
+    g.done = true; clearInterval(g.tick); clearTimeout(g.timer);
+    const max = Math.max(...ids().map(i => g.taps[i] || 0));
+    const top = ids().filter(i => (g.taps[i] || 0) === max);
+    finish(pick(top), `${max} taps`);
+  }
+  return g;
+}
+
+function stopwatch() {
+  const LIMIT = 10000;
+  const g = { times: {}, done: false };
+  g.start = () => {
+    sendAll('stopwatch', { count: COUNTDOWN, limit: LIMIT });
+    const t0 = Date.now();
+    g.tick = setInterval(() => {
+      const el = Date.now() - t0 - COUNTDOWN;
+      const clock = el < 0 ? `<h1>Get ready ${Math.ceil(-el / 1000)}</h1>` : `<div class="big ${el > 8000 ? 'hot' : ''}">${(Math.min(el, LIMIT) / 1000).toFixed(2)}</div>`;
+      show(`${clock}<p>Stop as close to 10.00 as you dare. Go over and you bust.</p>` +
+        crew(i => `<div>${i in g.times ? 'Stopped' : '...'}</div>`));
+    }, 50);
+    g.timer = setTimeout(end, COUNTDOWN + LIMIT + 1500);
+  };
+  g.input = (id, d) => {
+    if (g.done || !('time' in d) || id in g.times) return;
+    g.times[id] = typeof d.time === 'number' && d.time >= 0 && d.time <= LIMIT ? d.time : null;
+    if (ids().every(i => i in g.times)) end();
+  };
+  function end() {
+    if (g.done) return;
+    g.done = true; clearInterval(g.tick); clearTimeout(g.timer);
+    const fmt = t => t == null ? 'BUST' : (t / 1000).toFixed(2);
+    const order = ids().sort((a, b) => (g.times[b] ?? -1) - (g.times[a] ?? -1));
+    show(`<h1>Results</h1>` + order.map(i => `<div class="row"><span>${face(i, 44)} ${esc(players[i].name)}</span><span class="${g.times[i] == null ? 'hot' : ''}">${fmt(g.times[i])}</span></div>`).join(''));
+    const best = order[0];
+    setTimeout(() => g.times[best] == null
+      ? finish(pick(ids()), 'everyone busted, so a random winner')
+      : finish(best, `stopped at ${fmt(g.times[best])}`), 4000);
+  }
+  return g;
+}
+
+// ---- winner hands out sips (tap names) ----
+function finish(winner, label) {
+  phase = 'assign';
+  const cap = Math.min(SIPS, MAX_PER * (ids().length - 1));
+  assign = { winner, label, given: {}, left: cap };
+  ids().filter(i => i !== winner).forEach(i => send(i, 'wait', { text: `${players[winner].name} is handing out sips` }));
+  renderAssign();
+  if (!players[winner].connected) return autoAssign();
+  sendAssign();
+  assign.timer = setTimeout(autoAssign, ASSIGN_MS);
+}
+function renderAssign() {
+  const given = Object.keys(assign.given).map(i => `<span class="chip">${esc(players[i].name)} +${assign.given[i]}</span>`).join('');
+  show(`${face(assign.winner, 160)}<h1>${esc(players[assign.winner].name)} wins</h1><p>${assign.label}. ${assign.left} sips left to give.</p><div>${given}</div>`);
+}
+function sendAssign() {
+  const a = assign;
+  send(a.winner, 'pick', {
+    title: `Give a sip (${a.left} left, max ${MAX_PER} each)`,
+    options: others(a.winner).filter(o => (a.given[o.id] || 0) < MAX_PER),
+  });
+}
+function giveSip(id) {
+  assign.given[id] = (assign.given[id] || 0) + 1;
+  assign.left--; scores[id]++;
+  given[assign.winner] = (given[assign.winner] || 0) + 1;
+}
+function assignInput(d) {
+  const a = assign;
+  if (!d.pick || a.left <= 0 || d.pick === a.winner || !players[d.pick] || (a.given[d.pick] || 0) >= MAX_PER) return;
+  giveSip(d.pick); renderAssign();
+  if (a.left === 0) endAssign(); else sendAssign();
+}
+function autoAssign() {
+  while (assign.left > 0) {
+    const c = others(assign.winner).filter(o => (assign.given[o.id] || 0) < MAX_PER);
+    if (!c.length) break;
+    giveSip(pick(c).id);
+  }
+  endAssign();
+}
+function endAssign() { ids().forEach(pushStats); gained = assign.given; clearTimeout(assign.timer); assign = null; setTimeout(board, 1500); }
+
+// Ties share a place: your place is 1 + how many people have strictly fewer sips
+const sips = n => `${n} sip${n === 1 ? '' : 's'}`;
+const placeOf = id => 1 + Object.keys(players).filter(i => scores[i] < scores[id]).length;
+const ranked = () => Object.keys(players).sort((a, b) => scores[a] - scores[b]);
+
+function board() {
+  if (round >= totalRounds()) return podium();
+  phase = 'board';
+  const rows = ranked().map(id => `<div class="row"><b>${placeOf(id)}. ${face(id, 44)} ${esc(players[id].name)} ${gained[id] ? `<em>+${gained[id]}</em>` : ''}</b>
+    <b><span class="sips">${'<i></i>'.repeat(Math.min(scores[id], 20))}</span>${scores[id]}</b></div>`).join('');
+  show(`<h1>Round ${round} of ${totalRounds()}</h1><p>Lowest sip score wins</p>${rows}`);
+  sendAll('wait', { text: 'Check the screen' });
+  setTimeout(nextRound, 6000);
+}
+
+function podium() {
+  phase = 'over';
+  const order = ranked();
+  // Podium order on screen: 2nd, 1st, 3rd. Blocks rise 3rd -> 2nd -> 1st.
+  const spots = [[order[1], 'p2', .6], [order[0], 'p1', 1.2], [order[2], 'p3', 0]].filter(s => s[0]);
+  const crown = '<svg width="60" height="40" viewBox="-17 -26 34 28"><polygon points="-16,0 16,0 17,-20 8,-10 0,-24 -8,-10 -17,-20" fill="#ffb627" stroke="#fff3d6" stroke-width="2"/></svg>';
+  const podiumHtml = spots.map(([id, cls, delay]) => `<div class="spot ${cls}">
+      <div class="who" style="animation-delay:${delay + .8}s">${cls === 'p1' ? crown : ''}<div class="hop">${face(id, cls === 'p1' ? 130 : 100)}</div></div>
+      <div class="block" style="animation-delay:${delay}s"><div class="place">${placeOf(id)}</div>${esc(players[id].name)}<br>${sips(scores[id])}</div></div>`).join('');
+  const rest = order.slice(3).map(id => `<div class="row"><b>${placeOf(id)}. ${face(id, 40)} ${esc(players[id].name)}</b><b>${scores[id]}</b></div>`).join('');
+  const most = (obj, title, fmt) => {
+    const top = Object.keys(players).filter(i => obj[i]).sort((a, b) => obj[b] - obj[a])[0];
+    return top ? `<div class="award"><small>${title}</small>${esc(players[top].name)}, ${fmt(obj[top])}</div>` : '';
+  };
+  const colors = ['#ffb627', '#ff4f8b', '#5ee6b8', '#4fb3ff', '#a06bff'];
+  const confetti = Array.from({ length: 70 }, (_, k) => `<i style="left:${Math.random() * 100}vw; background:${colors[k % 5]}; animation-duration:${3 + Math.random() * 4}s; animation-delay:${1.5 + Math.random() * 4}s"></i>`).join('');
+  show(`<div class="confetti">${confetti}</div><h1>Cheers!</h1><div class="podium">${podiumHtml}</div>${rest}
+    <div class="awards">${most(given, 'Most generous', n => `handed out ${sips(n)}`)}${most(scores, 'Thirstiest', n => `took ${sips(n)}`)}</div>
+    <p><button onclick="newGame()">New game</button></p>`);
+  ids().forEach(id => send(id, 'wait', { text: `You finished #${placeOf(id)} with ${sips(scores[id])}. Cheers!` }));
+}
+</script>
+<script src="/arcade.js"></script>

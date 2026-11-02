@@ -1,0 +1,199 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Clink!</title>
+<style>
+* { box-sizing: border-box; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 16px; background: #1a1033; color: #fff3d6; font: 20px system-ui, sans-serif; text-align: center; }
+#ui { display: flex; flex-direction: column; gap: 12px; }
+h2 { margin: 8px 0; }
+input, button { font: inherit; padding: 16px; border-radius: 12px; border: 0; }
+button { background: #ff4f8b; color: #fff; }
+button:disabled { opacity: .4; }
+button.ghost { background: #2b1b5a; color: #fff3d6; }
+.big { min-height: 70vh; font-size: 40px; background: #ffb627; color: #1a1033; }
+.me { display: flex; justify-content: center; }
+.opt { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; background: #2b1b5a; border-radius: 12px; }
+.opt button { background: none; font-size: 28px; padding: 12px 0; }
+.opt small { display: block; opacity: .6; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+.pick { display: flex; align-items: center; gap: 12px; text-align: left; }
+#bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #2b1b5a; font-size: 15px; }
+#bar svg { flex: none; }
+#bar span { margin-left: auto; opacity: .8; }
+body.in { padding-top: 60px; }
+.pad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pad button { min-height: 70vh; font-size: 64px; background: #ffb627; color: #1a1033; }
+.pad.boost button { min-height: 52vh; }
+.pad button.on { filter: brightness(.75); }
+button.boost { min-height: 18vh; font-size: 32px; }
+.kicker { color: #5ee6b8; text-transform: uppercase; letter-spacing: .15em; font-size: 14px; }
+.how { font-size: 22px; line-height: 1.4; margin: 0; }
+</style>
+<div id="bar" hidden></div>
+<div id="ui"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/avatar.js"></script>
+<script>
+const ui = document.getElementById('ui');
+ui.innerHTML = '<h2>Loading...</h2>';
+window.onerror = (m, src, line) => { ui.innerHTML = '<h2>Error</h2><p>' + String(m) + ' (line ' + line + ')</p>'; };
+const store = (() => { try { localStorage.setItem('t', '1'); return localStorage; } catch (e) { return {}; } })();
+const socket = io();
+const id = store.pgId || (store.pgId = Math.random().toString(36).slice(2, 12));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let joined = false, got = false;
+let avatar = (() => { try { return Avatar.fix(JSON.parse(store.pgAv)); } catch (e) { return Avatar.random(); } })();
+const me = (px = 140) => `<div class="me">${Avatar.svg(avatar, px)}</div>`;
+const sendAvatar = () => { store.pgAv = JSON.stringify(avatar); header(); if (joined) socket.emit('input', { avatar }); };
+let stats = { sips: 0, given: 0 };
+function header() {
+  const bar = document.getElementById('bar');
+  bar.hidden = !joined;
+  document.body.classList.toggle('in', joined);
+  bar.innerHTML = `${Avatar.svg(avatar, 24)}<b>${esc(store.pgName || '')}</b><span>${stats.sips} sips · ${stats.given} given</span>`;
+}
+
+function form(err = '') {
+  ui.innerHTML = `<h2>Join Clink!</h2>
+    <input id="c" placeholder="Room code" maxlength="4" autocapitalize="characters">
+    <input id="n" placeholder="Your name (required)" maxlength="12">
+    <button id="go" disabled>Join</button><p>${esc(err)}</p>`;
+  const c = document.getElementById('c'), n = document.getElementById('n'), go = document.getElementById('go');
+  c.value = new URLSearchParams(location.search).get('code') || store.pgCode || '';
+  n.value = store.pgName || '';
+  const check = () => { go.disabled = c.value.trim().length !== 4 || !n.value.trim(); };
+  c.oninput = n.oninput = check; check();
+  go.onclick = () => { store.pgCode = c.value.trim().toUpperCase(); store.pgName = n.value.trim(); join(); };
+}
+
+function join() {
+  socket.emit('player:join', { code: store.pgCode, name: store.pgName, id }, r => {
+    if (r.error) { joined = false; header(); return form(r.error); }
+    joined = true;
+    sendAvatar();
+    if (!got) wait('You are in. Watch the screen.');
+    try { navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+  });
+}
+socket.on('connect', () => { if (joined) join(); });
+socket.on('host:left', () => { joined = false; stats = { sips: 0, given: 0 }; header(); form('The host left. Enter a new room code.'); });
+
+function wait(text, extra = '') { ui.innerHTML = me() + `<h2>${esc(text)}</h2>` + extra; }
+
+// Left/right arrows for each part, live preview on top and on the TV
+function customize() {
+  const rows = [['d', 'Drink'], ['f', 'Face'], ['h', 'Hat'], ['c', 'Hat color']];
+  ui.innerHTML = `<h2>Make your drink</h2><div id="pv"></div>` +
+    rows.map(([k, label]) => `<div class="opt"><button data-k="${k}" data-step="-1">◀</button>
+      <div><small>${label}</small><span id="v-${k}"></span></div><button data-k="${k}" data-step="1">▶</button></div>`).join('') +
+    `<button class="ghost" id="rand">Surprise me</button><button id="done">Looks good</button>`;
+  const draw = () => {
+    document.getElementById('pv').innerHTML = me(150);
+    rows.forEach(([k]) => document.getElementById('v-' + k).textContent = Avatar.PARTS[k][avatar[k]].name);
+  };
+  ui.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+    avatar[b.dataset.k] += Number(b.dataset.step);
+    avatar = Avatar.fix(avatar); draw(); sendAvatar();
+  });
+  document.getElementById('rand').onclick = () => { avatar = Avatar.random(); draw(); sendAvatar(); };
+  document.getElementById('done').onclick = () => {
+    wait('Looking good. Waiting for the host to start.', '<button class="ghost" id="edit">Change my look</button>');
+    document.getElementById('edit').onclick = customize;
+  };
+  draw();
+}
+
+// Timed games run their clock on the phone itself so wifi lag is the same for everyone
+let tick;
+function mashPad({ count, ms }) {
+  const t0 = performance.now();
+  let n = 0;
+  ui.innerHTML = `<button class="big" id="b">Get ready</button>`;
+  const b = document.getElementById('b');
+  b.onpointerdown = () => {
+    const el = performance.now() - t0;
+    if (el < count || el >= count + ms) return;
+    b.textContent = ++n;
+    socket.emit('input', { mash: n });
+  };
+  tick = setInterval(() => {
+    const el = performance.now() - t0;
+    if (el < count) b.textContent = Math.ceil((count - el) / 1000);
+    else if (el < count + ms) { if (!n) b.textContent = 'MASH!'; }
+    else { clearInterval(tick); wait(`${n} taps!`); }
+  }, 50);
+}
+
+function stopPad({ count, limit }) {
+  const t0 = performance.now();
+  ui.innerHTML = `<p>Stop as close to ${limit / 1000} as you dare</p><button class="big" id="b"></button>`;
+  const b = document.getElementById('b');
+  const stop = time => {
+    clearInterval(tick);
+    socket.emit('input', { time });
+    wait(time == null ? 'BUST! Too late.' : `Stopped at ${(time / 1000).toFixed(2)}`);
+  };
+  b.onpointerdown = () => {
+    const el = performance.now() - t0 - count;
+    if (el >= 0) stop(el > limit ? null : Math.round(el));
+  };
+  tick = setInterval(() => {
+    const el = performance.now() - t0 - count;
+    if (el < 0) b.textContent = Math.ceil(-el / 1000);
+    else if (el > limit) stop(null);
+    else {
+      b.textContent = (el / 1000).toFixed(2);
+      if (el > limit - 2000) b.style.background = '#ff5a4f';
+    }
+  }, 30);
+}
+
+// Left/right controller. hold: also report releases (steering). boost: extra button with a cooldown in ms.
+function pad({ hold, boost }) {
+  ui.innerHTML = `<div class="pad ${boost ? 'boost' : ''}"><button data-s="L">◀</button><button data-s="R">▶</button></div>` +
+    (boost ? '<button class="boost" id="boost">BOOST</button>' : '');
+  ui.querySelectorAll('[data-s]').forEach(b => {
+    b.onpointerdown = () => { b.classList.add('on'); socket.emit('input', { press: b.dataset.s }); };
+    b.onpointerup = b.onpointercancel = () => { b.classList.remove('on'); if (hold) socket.emit('input', { release: b.dataset.s }); };
+  });
+  if (!boost) return;
+  const bb = document.getElementById('boost');
+  let ready = 0;
+  bb.onpointerdown = () => {
+    if (performance.now() < ready) return;
+    socket.emit('input', { boost: true });
+    ready = performance.now() + boost;
+  };
+  tick = setInterval(() => {
+    const left = ready - performance.now();
+    bb.disabled = left > 0;
+    bb.textContent = left > 0 ? `BOOST ${(left / 1000).toFixed(1)}` : 'BOOST';
+  }, 100);
+}
+
+socket.on('layout', ({ layout, data }) => {
+  if (layout === 'stats') { stats = data; return header(); }
+  got = true;
+  clearInterval(tick);
+  if (layout === 'pad') pad(data);
+  if (layout === 'intro') ui.innerHTML = me(110) + `<div class="kicker">Up next</div><h2>${esc(data.name)}</h2><p class="how">${esc(data.how)}</p><p>Get ready...</p>`;
+  if (layout === 'mash') mashPad(data);
+  if (layout === 'stopwatch') stopPad(data);
+  if (layout === 'customize') customize();
+  if (layout === 'wait') wait(data.text);
+  if (layout === 'button') {
+    ui.innerHTML = `<button class="big" id="b">${esc(data.label)}</button>`;
+    document.getElementById('b').onpointerdown = () => socket.emit('input', { tap: true });
+  }
+  if (layout === 'pick') {
+    ui.innerHTML = `<h2>${esc(data.title)}</h2>` + data.options.map(o =>
+      `<button class="pick" data-id="${esc(o.id)}">${o.avatar ? Avatar.svg(o.avatar, 40) : ''}<span>${esc(o.name)}</span></button>`).join('');
+    ui.querySelectorAll('button').forEach(b => b.onclick = () => {
+      socket.emit('input', { pick: b.dataset.id });
+      if (data.single) wait('Sent');
+    });
+  }
+});
+
+form();
+</script>
