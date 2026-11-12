@@ -9,8 +9,8 @@ const hatColor = id => Avatar.PARTS.c[players[id].avatar.c].v;
 const PAL = ['#ff4f8b', '#5ee6b8', '#ffb627', '#4fb3ff', '#a06bff', '#ff7a3d', '#f4f4f4', '#9bd94b'];
 
 const imgCache = {};
-function avatarImg(av) {
-  const svg = Avatar.svg(av, 100);
+function avatarImg(av, lvl = 0) {
+  const svg = Avatar.svg(av, 100, lvl);
   if (!imgCache[svg]) {
     const im = new Image();
     im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -18,15 +18,26 @@ function avatarImg(av) {
   }
   return imgCache[svg];
 }
-// Any drink character (player or not) with its feet at (x, y)
-function drawAv(ctx, av, x, y, w, alpha = 1) {
-  const im = avatarImg(av);
+// Any drink character (player or not) with its feet at (x, y). lvl: how tipsy it looks (0-3).
+function drawAv(ctx, av, x, y, w, alpha = 1, lvl = 0) {
+  let im = avatarImg(av, lvl);
+  // A freshly tipsy picture takes a frame or two to load; show the sober one meanwhile
+  if (!im.complete && lvl) im = avatarImg(av, 0);
   if (!im.complete) return;
   ctx.globalAlpha = alpha;
   ctx.drawImage(im, x - w / 2, y - w * 1.3, w, w * 1.3);
   ctx.globalAlpha = 1;
 }
-const drawGuy = (ctx, id, x, y, w, alpha) => drawAv(ctx, players[id].avatar, x, y, w, alpha);
+// A player's character. The more sips they have taken tonight, the more it blushes and sways.
+function drawGuy(ctx, id, x, y, w, alpha) {
+  const lvl = Avatar.tipsy(scores[id] || 0);
+  if (lvl < 2) return drawAv(ctx, players[id].avatar, x, y, w, alpha, lvl);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(performance.now() / (lvl === 3 ? 240 : 400) + id.charCodeAt(0)) * (lvl === 3 ? .13 : .07));
+  drawAv(ctx, players[id].avatar, 0, 0, w, alpha, lvl);
+  ctx.restore();
+}
 function label(ctx, text, x, y, size = 22, color = '#fff3d6') {
   ctx.font = `bold ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -34,43 +45,112 @@ function label(ctx, text, x, y, size = 22, color = '#fff3d6') {
   ctx.fillText(text, x, y);
 }
 
+// ---- Juice: particles, floating text and screen shake, shared by every canvas game ----
+const fx = { parts: [], shake: 0 };
+const CONFETTI = ['#ffb627', '#ff4f8b', '#5ee6b8', '#4fb3ff', '#a06bff'];
+function burst(x, y, color, n = 14, speed = 420) {
+  for (let k = 0; k < n; k++) {
+    const a = rand(0, Math.PI * 2), v = rand(.3, 1) * speed;
+    fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * .3, life: rand(.4, .9), age: 0, r: rand(3, 8), color: Array.isArray(color) ? pick(color) : color, grav: 1400 });
+  }
+}
+function floatText(x, y, text, color = '#fff3d6', size = 30) {
+  fx.parts.push({ x, y, vx: 0, vy: -90, life: 1, age: 0, text, size, color, grav: 0 });
+}
+function confetti() {
+  for (let k = 0; k < 140; k++) fx.parts.push({ x: rand(0, W), y: rand(-300, -20), vx: rand(-60, 60), vy: rand(150, 420), life: 3.2, age: 0, r: rand(5, 10), color: pick(CONFETTI), grav: 120, flat: true, spin: rand(0, 6) });
+}
+const shake = amt => { fx.shake = Math.max(fx.shake, amt); };
+function stepFx(ctx, dt) {
+  fx.shake = Math.max(0, fx.shake - 60 * dt);
+  for (const p of fx.parts) {
+    p.age += dt; p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    const k = 1 - p.age / p.life;
+    if (k <= 0) continue;
+    ctx.globalAlpha = Math.min(1, k * 2);
+    if (p.text) label(ctx, p.text, p.x, p.y, p.size, p.color);
+    else if (p.flat) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin + p.age * 5); ctx.fillStyle = p.color;
+      ctx.fillRect(-p.r, -p.r * .5 * Math.cos(p.age * 9), p.r * 2, p.r * Math.cos(p.age * 9)); ctx.restore();
+    } else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * k, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  fx.parts = fx.parts.filter(p => p.age < p.life);
+}
+// Slow bubbles rising behind every game, like looking through a glass
+const BUBBLES = Array.from({ length: 34 }, () => ({ x: rand(0, W), y: rand(0, H), r: rand(4, 26), v: rand(14, 50), w: rand(0, 6) }));
+function backdrop(ctx, t) {
+  const gr = ctx.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#2a1860'); gr.addColorStop(1, '#1b0f3d');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,243,214,.07)'; ctx.lineWidth = 3;
+  for (const b of BUBBLES) {
+    const y = H + 30 - ((b.y + (t + 10) * b.v) % (H + 60));
+    ctx.beginPath(); ctx.arc(b.x + Math.sin(t * .8 + b.w) * 14, y, b.r, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
 // Runs g.step(dt, t) and g.draw(ctx, t) every frame. t is seconds since GO (negative during the countdown).
 function arena(g, title, hint) {
   show(`<h1 style="margin:0 0 10px">${title}</h1><canvas id="cv" width="${W}" height="${H}"></canvas><p style="margin:10px 0 0">${hint}</p>`);
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-  cv.style.cssText = `width:${Math.min(innerWidth * .84, (innerHeight * .9 - 170) * W / H)}px; border-radius:16px; background:#241650`;
+  cv.style.cssText = `width:${Math.min(innerWidth * .84, (innerHeight * .9 - 170) * W / H)}px`;
+  fx.parts = []; fx.shake = 0;
   const t0 = performance.now();
-  let prev = t0;
-  g.t = -COUNTDOWN / 1000;
+  // quiet games skip the 3-2-1-GO and start right away
+  const lead = g.quiet ? 0 : COUNTDOWN;
+  let prev = t0, beep = 99, doneAt = 0;
+  g.t = -lead / 1000;
   const frame = now => {
+    if (!cv.isConnected) return;
     const dt = Math.min(.05, (now - prev) / 1000);
     prev = now;
-    g.t = (now - t0 - COUNTDOWN) / 1000;
+    g.t = (now - t0 - lead) / 1000;
     if (g.t > 0 && !g.done) g.step(dt, g.t);
-    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    backdrop(ctx, g.t);
+    if (fx.shake > .5) ctx.translate(rand(-1, 1) * fx.shake, rand(-1, 1) * fx.shake);
     g.draw(ctx, g.t);
-    if (g.t < 0) label(ctx, Math.ceil(-g.t), W / 2, H / 2 + 70, 200, '#ffb627');
+    stepFx(ctx, dt);
+    ctx.restore();
+    // Countdown: each number pops in with a beep
+    const n = Math.ceil(-g.t);
+    if (g.quiet) beep = 0;
+    else if (n !== beep && n >= 0) { beep = n; Sfx.play(n ? 'tick' : 'go'); }
+    if (g.t < 0) label(ctx, n, W / 2, H / 2 + 70, 200 * (1 + .5 * Math.pow(n + g.t, 3)), '#ffb627');
+    else if (g.t < .6 && !g.done && !g.quiet) { ctx.globalAlpha = 1 - g.t / .6; label(ctx, 'GO!', W / 2, H / 2 + 70, 200 + g.t * 200, '#5ee6b8'); ctx.globalAlpha = 1; }
     if (g.done) {
-      ctx.fillStyle = 'rgba(26,16,51,.6)';
-      ctx.fillRect(0, H / 2 - 90, W, 150);
-      return label(ctx, `${players[g.winner].name} wins!`, W / 2, H / 2 + 15, 80, '#ffb627');
+      doneAt ||= now;
+      const k = Math.min(1, (now - doneAt) / 250);
+      ctx.fillStyle = 'rgba(26,16,51,.75)';
+      ctx.fillRect(0, H / 2 - 90 * k, W, 150 * k);
+      ctx.fillStyle = '#ffb627';
+      ctx.fillRect(0, H / 2 - 90 * k, W, 5); ctx.fillRect(0, H / 2 + 60 * k - 5, W, 5);
+      if (k === 1) label(ctx, `${players[g.winner].name} wins!`, W / 2, H / 2 + 15, 80, '#ffb627');
     }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }
 function wrapUp(g, winner, why, sips) {
-  if (g.done) return;
+  // game !== g: this game was skipped by the host, so its result no longer counts
+  if (g.done || game !== g) return;
   g.done = true;
   g.winner = winner;
   clearTimeout(g.cap);
-  setTimeout(() => finish(winner, why, sips), 1800);
+  confetti();
+  Sfx.play('win');
+  setTimeout(() => { if (game === g) finish(winner, why, sips); }, 2200);
 }
 // For last-one-standing games: call when someone dies
 function knockOut(g, p) {
   p.dead = true;
   g.out.push(p.id);
-  send(p.id, 'wait', { text: 'You are out! Watch the screen.' });
+  if (g.out.length === 1) firstOut[p.id] = (firstOut[p.id] || 0) + 1;
+  Sfx.play('out');
+  shake(14);
+  if (typeof p.x === 'number') burst(clamp(p.x, 40, W - 40), clamp(p.y, 40, H - 40), ['#ff5a4f', '#ffb627', '#fff3d6'], 22);
+  send(p.id, 'wait', { text: 'You are out! Watch the screen.', buzz: 300 });
   const alive = g.ps.filter(q => !q.dead);
   if (alive.length === 0) wrapUp(g, p.id, 'lasted the longest');
   else if (alive.length === 1 && g.ps.length > 1) wrapUp(g, alive[0].id, 'last one standing');
@@ -112,7 +192,7 @@ function barHop() {
     for (const p of g.ps) {
       if (p.dead) { p.vy += GRAV * dt; p.y += p.vy * dt; continue; }
       // Small jump buffer and coyote time so wifi lag doesn't eat jumps
-      if (t - p.buf < .15 && t - p.ground < .1) { p.vy = -JUMP; p.ground = -9; p.buf = -9; }
+      if (t - p.buf < .15 && t - p.ground < .1) { p.vy = -JUMP; p.ground = -9; p.buf = -9; Sfx.play('jump'); }
       const wx = p.x + scroll, was = p.y;
       const plat = plats.find(q => wx >= q.x && wx <= q.x + q.w);
       p.vy += GRAV * dt;
@@ -127,14 +207,28 @@ function barHop() {
     }
   };
   g.draw = ctx => {
+    // Neon skyline drifting by at two depths
+    for (const [depth, color, base] of [[.12, '#2f1d66', 520], [.3, '#38237a', 640]]) {
+      ctx.fillStyle = color;
+      for (let k = Math.floor(scroll * depth / 150) - 1; k < scroll * depth / 150 + 12; k++) {
+        const hgt = 120 + ((k * 7919) % 13 + 13) % 13 * 22;
+        ctx.fillRect(k * 150 - scroll * depth, base - hgt, 120, H);
+      }
+    }
     for (const q of plats) {
-      ctx.fillStyle = '#3a2766';
+      ctx.fillStyle = '#4a3187';
       ctx.fillRect(q.x - scroll, q.y, q.w, H - q.y);
       ctx.fillStyle = '#ffb627';
+      ctx.shadowColor = '#ffb627'; ctx.shadowBlur = 18;
       ctx.fillRect(q.x - scroll, q.y, q.w, 12);
+      ctx.shadowBlur = 0;
     }
     g.ps.forEach((p, i) => {
-      drawGuy(ctx, p.id, p.x, p.y, 84, p.dead ? .35 : 1);
+      // Stretch when rising or falling, like a cartoon
+      const st = p.dead ? 0 : clamp(Math.abs(p.vy) / 4000, 0, .22);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1 - st, 1 + st);
+      drawGuy(ctx, p.id, 0, 0, 84, p.dead ? .35 : 1);
+      ctx.restore();
       if (!p.dead) label(ctx, players[p.id].name, p.x, p.y - 118 - (i % 2) * 24, 20);
     });
     label(ctx, `${g.ps.filter(p => !p.dead).length} left`, W - 90, 50, 30);
@@ -158,7 +252,7 @@ function fizzFlap() {
   };
   g.input = (id, d) => {
     const p = g.ps.find(q => q.id === id);
-    if (p && d.tap && g.t > 0 && !p.dead) p.vy = -FLAP;
+    if (p && d.tap && g.t > 0 && !p.dead) { p.vy = -FLAP; Sfx.play('flap'); }
   };
   g.step = (dt, t) => {
     speed = 320 + t * 6;
@@ -184,6 +278,9 @@ function fizzFlap() {
       ctx.fillStyle = '#5ee6b8';
       ctx.fillRect(x, 0, PW, q.gy);
       ctx.fillRect(x, q.gy + GAP, PW, H - q.gy - GAP);
+      ctx.fillStyle = 'rgba(255,255,255,.3)';
+      ctx.fillRect(x + 14, 0, 16, q.gy);
+      ctx.fillRect(x + 14, q.gy + GAP, 16, H - q.gy - GAP);
       ctx.fillStyle = '#3cbf93';
       ctx.fillRect(x - 10, q.gy - 30, PW + 20, 30);
       ctx.fillRect(x - 10, q.gy + GAP, PW + 20, 30);
@@ -221,7 +318,8 @@ function chopShop() {
     const p = g.ps.find(q => q.id === id);
     if (!p || !d.press || g.done || g.t <= 0 || g.t < p.stun + STUN) return;
     p.side = d.press;
-    if (d.press !== seq[p.n]) { p.stun = g.t; return; }
+    if (d.press !== seq[p.n]) { p.stun = g.t; Sfx.play('bad'); return; }
+    Sfx.play('chop');
     p.chips.push({ x: 0, y: 0, vx: d.press === 'L' ? 700 : -700, vy: -300, r: 0 });
     if (++p.n >= GOAL) wrapUp(g, id, 'chopped the whole pole first');
   };
@@ -317,7 +415,7 @@ function rocketRacers() {
     if (d.press === 'R') p.right = true;
     if (d.release === 'L') p.left = false;
     if (d.release === 'R') p.right = false;
-    if (d.boost && g.t > 0 && g.t >= p.boostReady) { p.boostUntil = g.t + BOOST_S; p.boostReady = g.t + BOOST_CD; }
+    if (d.boost && g.t > 0 && g.t >= p.boostReady) { p.boostUntil = g.t + BOOST_S; p.boostReady = g.t + BOOST_CD; Sfx.play('whoosh'); }
   };
   g.step = (dt, t) => {
     for (const p of g.ps) {
@@ -354,13 +452,14 @@ function rocketRacers() {
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       const va = a.vx * nx + a.vy * ny, vb = b.vx * nx + b.vy * ny;
       if (va - vb > 0) {
+        Sfx.play('bump');
         const kick = va - vb + 120;
         a.vx -= nx * kick; a.vy -= ny * kick; b.vx += nx * kick; b.vy += ny * kick;
       }
     }
     for (const p of g.ps) {
       const s = trackS(p.x, p.y);
-      if (s - p.s < -P / 2) p.lap++;
+      if (s - p.s < -P / 2) { p.lap++; Sfx.play('coin'); floatText(p.x, p.y - 70, p.lap >= LAPS ? 'FINISH!' : `Lap ${p.lap + 1}`, '#ffb627'); }
       if (s - p.s > P / 2) p.lap--;
       p.s = s;
       if (p.lap >= LAPS) return wrapUp(g, p.id, 'first across the line');
@@ -391,6 +490,7 @@ function rocketRacers() {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.a);
       if (t < p.boostUntil) {
+        if (Math.random() < .5) burst(p.x - Math.cos(p.a) * 40, p.y - Math.sin(p.a) * 40, ['#ffb627', '#ff7a3d'], 1, 120);
         ctx.fillStyle = '#ffb627';
         ctx.beginPath(); ctx.moveTo(-34, -13); ctx.lineTo(-80 - Math.random() * 20, 0); ctx.lineTo(-34, 13); ctx.fill();
       }
@@ -417,6 +517,8 @@ function bump(ps, radius, kick) {
     a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
     const va = a.vx * nx + a.vy * ny, vb = b.vx * nx + b.vy * ny;
     if (va - vb > 0) {
+      Sfx.play('bump');
+      if (va - vb > 200) { burst((a.x + b.x) / 2, (a.y + b.y) / 2, '#fff3d6', 6, 260); shake(5); }
       const k = va - vb + kick;
       a.vx -= nx * k; a.vy -= ny * k; b.vx += nx * k; b.vy += ny * k;
     }
@@ -452,7 +554,7 @@ function sumoCoasters() {
     if (d.release === 'R') p.right = false;
     if (d.boost && g.t > 0 && g.t >= p.ready) {
       p.vx += Math.cos(p.a) * SHOVE; p.vy += Math.sin(p.a) * SHOVE;
-      p.ready = g.t + SHOVE_CD; p.shoved = g.t;
+      p.ready = g.t + SHOVE_CD; p.shoved = g.t; Sfx.play('whoosh');
     }
   };
   g.step = (dt, t) => {
@@ -472,11 +574,16 @@ function sumoCoasters() {
   g.draw = (ctx, t) => {
     ctx.fillStyle = 'rgba(255,90,79,.12)';
     ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3a2766';
+    // A round wooden bar table
+    ctx.fillStyle = '#7a4a24';
     ctx.strokeStyle = '#fff3d6';
     ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#4c3a85';
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 5;
+    for (let y = CY - R0; y < CY + R0; y += 46) { ctx.beginPath(); ctx.moveTo(CX - R0, y); ctx.bezierCurveTo(CX - 100, y + 14, CX + 100, y - 14, CX + R0, y); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,243,214,.35)';
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(CX, CY, R * .6, 0, Math.PI * 2); ctx.stroke();
     // Fallen players shrink away; living ones on top
@@ -541,13 +648,14 @@ function stackAttack() {
     Composite.add(p.engine.world, plate);
     p.plates.push(plate);
     p.ready = g.t + RELOAD;
+    Sfx.play('pop');
   };
   g.step = (dt, t) => {
     g.ang += SWING * dt;
     for (const p of g.ps) {
       // Fixed physics steps keep stacking stable regardless of frame rate
       for (p.acc += dt; p.acc >= STEP; p.acc -= STEP) Engine.update(p.engine, STEP * 1000);
-      for (const b of p.plates) if (b.position.y > BASE + 80 && !b.fell) { b.fell = true; p.crash = t; }
+      for (const b of p.plates) if (b.position.y > BASE + 80 && !b.fell) { b.fell = true; p.crash = t; Sfx.play('crash'); shake(8); }
       p.plates = p.plates.filter(b => {
         if (b.position.y < H + 600) return true;
         Composite.remove(p.engine.world, b);
@@ -621,6 +729,7 @@ function tugOfWar() {
     if (!team || !d.tap || g.done || g.t <= 0) return;
     g.taps[id] = (g.taps[id] || 0) + 1;
     g.jig[id] = g.t;
+    Sfx.play('tap');
     // Each tap pulls by PULL split across the team, so team size never matters
     g.pos += team.dir * PULL / team.ids.length;
     if (Math.abs(g.pos) >= GOAL) win(teams[g.pos < 0 ? 0 : 1]);

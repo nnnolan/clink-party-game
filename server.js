@@ -10,6 +10,8 @@ const server = http.createServer(app);
 const io = new Server(server);
 const rooms = {};
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+// How long a room survives without its TV (a page reload or a wifi blip) before phones are told the host left
+const HOST_GRACE_MS = 90000;
 
 function newCode() {
   let c;
@@ -20,13 +22,27 @@ function newCode() {
 }
 
 io.on('connection', socket => {
-  socket.on('host:create', cb => {
-    const code = newCode();
-    rooms[code] = { host: socket.id, players: {} };
+  function hostOf(code) {
     socket.join(code);
     socket.data.code = code;
     socket.data.host = true;
+  }
+  socket.on('host:create', cb => {
+    const code = newCode();
+    rooms[code] = { host: socket.id, players: {} };
+    hostOf(code);
     cb(code);
+  });
+
+  // The TV came back (reload or reconnect): take the room over again and report who is still here
+  socket.on('host:resume', (code, cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms[code];
+    if (!room) return cb({ error: 'Room is gone' });
+    clearTimeout(room.gone);
+    room.host = socket.id;
+    hostOf(code);
+    cb({ ok: true, players: Object.values(room.players).map(p => ({ id: p.id, name: p.name, connected: !!io.sockets.sockets.get(p.socketId)?.connected })) });
   });
 
   socket.on('player:join', ({ code, name, id }, cb) => {
@@ -49,9 +65,19 @@ io.on('connection', socket => {
   // host -> one phone
   socket.on('layout', ({ id, layout, data }) => {
     const room = rooms[socket.data.code];
-    if (!room || !socket.data.host) return;
+    if (!room || room.host !== socket.id) return;
     const p = room.players[id];
     if (p) io.to(p.socketId).emit('layout', { layout, data });
+  });
+
+  // host removes a player from the room
+  socket.on('kick', id => {
+    const room = rooms[socket.data.code];
+    if (!room || room.host !== socket.id) return;
+    const p = room.players[id];
+    if (!p) return;
+    io.to(p.socketId).emit('kicked');
+    delete room.players[id];
   });
 
   // phone -> host
@@ -62,11 +88,15 @@ io.on('connection', socket => {
   });
 
   socket.on('disconnect', () => {
-    const room = rooms[socket.data.code];
+    const code = socket.data.code, room = rooms[code];
     if (!room) return;
     if (socket.data.host) {
-      io.to(socket.data.code).emit('host:left');
-      delete rooms[socket.data.code];
+      // An old TV connection closing after a newer one took over changes nothing
+      if (room.host !== socket.id) return;
+      room.gone = setTimeout(() => {
+        io.to(code).emit('host:left');
+        delete rooms[code];
+      }, HOST_GRACE_MS);
     } else {
       const p = room.players[socket.data.playerId];
       if (p && p.socketId === socket.id) io.to(room.host).emit('player:status', { id: p.id, connected: false });

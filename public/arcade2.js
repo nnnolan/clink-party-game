@@ -10,10 +10,10 @@ function hotSeat() {
     return [W / 2 + Math.cos(a) * 560, H / 2 + 40 + Math.sin(a) * 290];
   };
   function giveTo(p, from) {
-    if (from) send(from.id, 'wait', { text: 'Phew. Passed it on.' });
+    if (from) { send(from.id, 'wait', { text: 'Phew. Passed it on.' }); Sfx.play('whoosh'); }
     holder = p;
     fly = from ? { from: seat(from), t: g.t } : null;
-    send(p.id, 'button', { label: 'PASS!', color: '#ff5a4f' });
+    send(p.id, 'button', { label: 'PASS!', color: '#ff5a4f', buzz: 200 });
   }
   function newFuse() {
     fuse = g.t + rand(3, 9);
@@ -34,9 +34,13 @@ function hotSeat() {
       return;
     }
     if (!holder) return newFuse();
+    // The fuse ticks, but never tells you how long is left
+    if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) Sfx.play('tick');
     if (t >= fuse) {
       boom = { t, p: holder };
       const p = holder;
+      [p.x, p.y] = seat(p);
+      Sfx.play('boom'); shake(40);
       holder = null;
       knockOut(g, p);
     }
@@ -109,6 +113,7 @@ function headCount() {
     // Ties go to whoever locked in first
     const winner = best === Infinity ? pick(ids()) : g.order.find(id => off(id) === best);
     g.results = [...ids()].sort((a, b) => off(a) - off(b));
+    Sfx.play('draw');
     setTimeout(() => wrapUp(g, winner, best === Infinity ? 'nobody guessed, so a random winner' : `guessed ${g.guesses[winner]} (answer: ${count})`), 3500);
   }
   g.start = () => {
@@ -118,6 +123,7 @@ function headCount() {
   g.input = (id, d) => {
     if (g.phase !== 'guess' || typeof d.count !== 'number' || id in g.guesses) return;
     g.guesses[id] = clamp(Math.round(d.count), 0, 99);
+    Sfx.play('lock');
     g.order.push(id);
     if (ids().every(i => i in g.guesses)) reveal();
   };
@@ -242,6 +248,7 @@ function longShot() {
     if (g.phase === 'bet' && d.pick != null && !(id in g.bets) && horses[d.pick]) {
       const h = horses[d.pick];
       g.bets[id] = h.i;
+      Sfx.play('lock');
       send(id, 'wait', { text: `You backed #${h.n} ${h.name} at ${oddsText(h)}` });
       board();
       if (ids().every(i => i in g.bets)) setTimeout(race, 1500);
@@ -262,10 +269,10 @@ function longShot() {
       const r = Math.random() + h.p * 1.2 + boost;
       h.from = h.pos;
       h.pos += r > 1.25 ? 3 : r > .95 ? 2 : r > .5 ? 1 : 0;
-      if (h.pos !== h.from) h.hopT = t;
+      if (h.pos !== h.from) { h.hopT = t; Sfx.play('tap'); }
     }
     g.horseCheers = {};
-    if (horses.some(h => h.pos >= STEPS)) photoFinish();
+    if (horses.some(h => h.pos >= STEPS)) { Sfx.play('cheer'); photoFinish(); }
   };
   g.draw = (ctx, t) => {
     // Backboard with marquee bulbs
@@ -404,7 +411,7 @@ function happyHour() {
     if (d.press === 'R') p.right = true;
     if (d.release === 'L') p.left = false;
     if (d.release === 'R') p.right = false;
-    if (d.boost && p.h === 0) p.vh = JUMP;
+    if (d.boost && p.h === 0) { p.vh = JUMP; Sfx.play('jump'); }
   };
   g.step = (dt, t) => {
     spawn += dt * (1 + g.ps.length * .45);
@@ -431,7 +438,7 @@ function happyHour() {
       const victim = a.vx > -b.vx ? b : a;
       [a.vx, b.vx] = [b.vx * .8, a.vx * .8];
       if (impact > 450 && victim.limes > 0 && t - victim.hurt > .6) {
-        victim.limes--; victim.hurt = t;
+        victim.limes--; victim.hurt = t; Sfx.play('bump'); shake(6);
         drop(victim.x, FLOOR - victim.h - 140, rand(-250, 250), -650, false, victim);
       }
     }
@@ -440,7 +447,7 @@ function happyHour() {
       if (l.y > FLOOR - 12) { l.y = FLOOR - 12; l.vy *= -.35; l.vx *= .6; l.landed ||= t; }
       if (l.vy <= 0 || l.landed) continue;
       const p = g.ps.find(q => q !== l.immune && Math.abs(l.x - q.x) < 46 && l.y > FLOOR - q.h - 130 && l.y < FLOOR - q.h - 40);
-      if (p) { p.limes += l.gold ? 3 : 1; l.caught = true; }
+      if (p) { p.limes += l.gold ? 3 : 1; l.caught = true; Sfx.play(l.gold ? 'coin' : 'pop'); burst(l.x, l.y, l.gold ? '#ffd84d' : '#9bd94b', 8, 240); if (l.gold) floatText(l.x, l.y - 30, '+3', '#ffd84d'); }
     }
     limes = limes.filter(l => !l.caught && !(l.landed && t - l.landed > 1.2) && l.x > -50 && l.x < W + 50);
   };

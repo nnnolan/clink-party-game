@@ -4,62 +4,120 @@
 <title>Clink!</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
-body { margin: 0; background: #1a1033; color: #fff3d6; font: 28px system-ui, sans-serif; text-align: center; padding: 5vh 8vw; }
-h1 { font: 44px 'Press Start 2P', monospace; color: #ffb627; line-height: 1.4; }
-.big { font-size: 140px; color: #5ee6b8; }
-.chip { display: inline-block; background: #2b1b5a; border-radius: 999px; padding: 8px 22px; margin: 6px; }
+:root { --bg: #1a1033; --panel: #2b1b5a; --cream: #fff3d6; --gold: #ffb627; --pink: #ff4f8b; --mint: #5ee6b8; --red: #ff5a4f; }
+body { margin: 0; min-height: 100vh; box-sizing: border-box; overflow-x: hidden; color: var(--cream); font: 28px system-ui, sans-serif; text-align: center; padding: 4vh 7vw;
+  background: radial-gradient(1100px 700px at 10% -10%, #47207e 0%, transparent 60%), radial-gradient(1000px 700px at 105% 110%, #6a1c5e 0%, transparent 55%), var(--bg); }
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+h1 { font: 44px 'Press Start 2P', monospace; color: var(--gold); line-height: 1.4; text-shadow: 4px 4px 0 #a8326a, 0 0 30px rgba(255,182,39,.45); }
+.big { font-size: 140px; color: var(--mint); text-shadow: 0 0 40px rgba(94,230,184,.6); }
+.flash { animation: flash .5s; }
+.chip { display: inline-block; background: var(--panel); border-radius: 999px; padding: 8px 22px; margin: 6px; animation: pop .3s both; }
 .crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-.crew figure { margin: 0; padding: 10px 14px; background: #2b1b5a; border-radius: 16px; font-size: 22px; }
+.crew figure { margin: 0; padding: 10px 14px; background: var(--panel); border-radius: 16px; font-size: 22px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
 .crew figure svg { display: block; margin: 0 auto 4px; }
-.row { display: flex; align-items: center; justify-content: space-between; max-width: 700px; margin: 10px auto; padding: 6px 24px; background: #2b1b5a; border-radius: 12px; }
+.row { display: flex; align-items: center; justify-content: space-between; max-width: 700px; margin: 10px auto; padding: 6px 24px; background: var(--panel); border-radius: 12px; box-shadow: 0 5px 0 rgba(0,0,0,.25); }
 .row span:first-child { display: flex; align-items: center; gap: 14px; }
-button { font: inherit; background: #ff4f8b; color: #fff; border: 0; border-radius: 12px; padding: 14px 32px; }
-button:disabled { opacity: .4; }
-#qr svg { background: #fff; padding: 12px; border-radius: 12px; }
-.bar { height: 14px; margin: 6px 0; background: #1a1033; border-radius: 7px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: #5ee6b8; transition: width .1s; }
-.hot { color: #ff5a4f; }
+.board .row { animation: slide .4s both; }
+button { font: inherit; background: var(--pink); color: #fff; border: 0; border-radius: 14px; padding: 14px 32px; cursor: pointer; box-shadow: 0 6px 0 #b8306a; transition: transform .08s, box-shadow .08s; }
+button:hover { transform: translateY(-2px); }
+button:active { transform: translateY(4px); box-shadow: 0 2px 0 #b8306a; }
+button:disabled { opacity: .4; pointer-events: none; }
+#snd { position: fixed; right: 16px; bottom: 14px; font-size: 15px; padding: 8px 14px; background: rgba(43,27,90,.85); box-shadow: none; color: var(--cream); opacity: .75; z-index: 5; }
+button.ghost { background: var(--panel); box-shadow: 0 6px 0 rgba(0,0,0,.3); color: var(--cream); }
+#toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--gold); color: var(--bg); font-size: 22px; font-weight: 700; padding: 10px 26px; border-radius: 999px; z-index: 6; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
+#toast[hidden] { display: none; }
+#keys { position: fixed; left: 16px; bottom: 18px; font-size: 14px; opacity: .45; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; max-width: 1300px; margin: 3vh auto; }
+.games button { background: var(--panel); box-shadow: 0 6px 0 rgba(0,0,0,.3); color: var(--cream); opacity: .45; font-size: 24px; padding: 18px 10px; text-decoration: line-through; }
+.games button.on { background: var(--gold); color: var(--bg); opacity: 1; text-decoration: none; box-shadow: 0 6px 0 #b9791a; }
+#qr svg { background: #fff; padding: 12px; border-radius: 12px; display: block; margin: 0 auto; }
+.bar { height: 14px; margin: 6px 0; background: var(--bg); border-radius: 7px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--mint); transition: width .1s; }
+.hot { color: var(--red); }
+canvas#cv { border-radius: 18px; border: 4px solid rgba(255,243,214,.18); box-shadow: 0 0 60px rgba(160,107,255,.35), 0 12px 0 rgba(0,0,0,.3); }
 @keyframes hop { to { transform: translateY(-14px); } }
 @keyframes drain { from { width: 100%; } to { width: 0; } }
 @keyframes rise { from { height: 0; } }
 @keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes slide { from { opacity: 0; transform: translateX(-60px); } }
+@keyframes slam { 0% { opacity: 0; transform: scale(2.4) rotate(-6deg); } 70% { transform: scale(.94) rotate(1deg); } 100% { transform: none; } }
 @keyframes fall { to { transform: translateY(115vh) rotate(720deg); } }
+@keyframes flash { from { filter: brightness(4); transform: scale(1.3); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes clinkL { 0%, 60%, 100% { transform: rotate(-8deg); } 75% { transform: translateX(26px) rotate(22deg); } }
+@keyframes clinkR { 0%, 60%, 100% { transform: scaleX(-1) rotate(-8deg); } 75% { transform: translateX(-26px) scaleX(-1) rotate(22deg); } }
+@keyframes flip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
 .hop { animation: hop .5s ease-in-out infinite alternate; }
+@keyframes tipsy2 { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes tipsy3 { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+svg.tipsy2 { animation: tipsy2 1.3s ease-in-out infinite alternate; transform-origin: 50% 95%; }
+svg.tipsy3 { animation: tipsy3 .8s ease-in-out infinite alternate; transform-origin: 50% 95%; }
+
+/* Lobby */
+.lobby { display: grid; grid-template-columns: auto 1fr; gap: 60px; align-items: center; max-width: 1250px; margin: 2vh auto 0; }
+.panel { background: var(--panel); border-radius: 28px; padding: 28px 34px; box-shadow: 0 10px 0 rgba(0,0,0,.25), 0 0 60px rgba(160,107,255,.25); }
+.join .code { font: 58px 'Press Start 2P', monospace; color: var(--mint); margin: 22px 0 10px; letter-spacing: .1em; text-shadow: 0 0 24px rgba(94,230,184,.6); }
+.join small { font-size: 17px; opacity: .7; word-break: break-all; }
+.logo { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.logo h1 { font-size: 76px; margin: 0; }
+.logo span:first-child { animation: clinkL 2.4s ease-in-out infinite; }
+.logo span:last-child { animation: clinkR 2.4s ease-in-out infinite; }
+.lobby .crew { margin: 26px 0; min-height: 170px; align-items: center; }
+.lobby .crew figure { animation: hop .6s ease-in-out infinite alternate; }
+.seg { display: inline-flex; background: var(--panel); border-radius: 16px; padding: 6px; gap: 6px; margin-bottom: 22px; }
+.seg button { background: none; box-shadow: none; padding: 10px 22px; font-size: 22px; color: var(--cream); opacity: .7; }
+.seg button.on { background: var(--gold); color: var(--bg); opacity: 1; }
+.fine { font-size: 19px; opacity: .7; }
 
 /* How-to card */
 .intro { display: grid; grid-template-columns: 1fr auto; gap: 60px; align-items: center; max-width: 1150px; margin: 4vh auto 0; text-align: left; }
-.intro h1 { font-size: 60px; margin: 8px 0 20px; }
+.intro h1 { font-size: 60px; margin: 8px 0 20px; animation: slam .6s both; transform-origin: left center; }
 .intro p { font-size: 36px; line-height: 1.4; margin: 0; }
-.kicker { color: #5ee6b8; text-transform: uppercase; letter-spacing: .15em; font-size: 22px; }
-.mock { width: 210px; height: 390px; border: 6px solid #fff3d6; border-radius: 34px; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; background: #1a1033; box-sizing: border-box; }
-.mock b { flex: 1; display: flex; align-items: center; justify-content: center; background: #ffb627; color: #1a1033; border-radius: 12px; font-size: 28px; }
+.kicker { color: var(--mint); text-transform: uppercase; letter-spacing: .15em; font-size: 22px; }
+.badge { display: inline-block; margin-top: 14px; background: var(--red); color: #fff; border-radius: 999px; padding: 8px 22px; font-size: 24px; text-transform: uppercase; letter-spacing: .08em; animation: pop .4s .5s both, hop .4s .9s ease-in-out infinite alternate; }
+.mock { width: 210px; height: 390px; border: 6px solid var(--cream); border-radius: 34px; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); box-sizing: border-box; box-shadow: 0 0 50px rgba(255,79,139,.35); animation: pop .5s .2s both; }
+.mock b { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--gold); color: var(--bg); border-radius: 12px; font-size: 28px; }
 .mock div { flex: 1; display: flex; gap: 10px; }
-.mock .boost { flex: .35; background: #ff4f8b; color: #fff; font-size: 20px; }
-.mock .opt { flex: none; height: 52px; background: #ff4f8b; color: #fff; font-size: 18px; }
+.mock .boost { flex: .35; background: var(--pink); color: #fff; font-size: 20px; }
+.mock .opt { flex: none; height: 52px; background: var(--pink); color: #fff; font-size: 18px; }
 .mock .fill { background: none; }
-.timer { height: 12px; background: #2b1b5a; border-radius: 6px; overflow: hidden; max-width: 1150px; margin: 50px auto 0; }
-.timer i { display: block; height: 100%; background: #ffb627; animation: drain linear forwards; }
+.timer { height: 12px; background: var(--panel); border-radius: 6px; overflow: hidden; max-width: 1150px; margin: 50px auto 0; }
+.timer i { display: block; height: 100%; background: var(--gold); animation: drain linear forwards; }
 .parade { display: flex; justify-content: center; gap: 14px; margin-top: 40px; }
 
-/* Leaderboard */
+/* Winner + leaderboard */
+.champ { position: relative; display: inline-block; margin-top: 2vh; animation: pop .5s both; }
+.champ svg { position: relative; }
+.rays { position: absolute; left: 50%; top: 50%; width: 460px; height: 460px; margin: -230px; border-radius: 50%; animation: spin 14s linear infinite;
+  background: repeating-conic-gradient(rgba(255,182,39,.28) 0 12deg, transparent 12deg 30deg); -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%); mask: radial-gradient(closest-side, #000 30%, transparent 100%); }
 .row b { font-weight: normal; display: flex; align-items: center; gap: 12px; }
-.row em { font-style: normal; background: #ff4f8b; color: #fff; border-radius: 999px; padding: 2px 12px; font-size: 20px; animation: pop .4s .3s both; }
+.row em { font-style: normal; background: var(--pink); color: #fff; border-radius: 999px; padding: 2px 12px; font-size: 20px; animation: pop .4s .5s both; }
 .sips { display: flex; gap: 4px; }
-.sips i { width: 10px; height: 22px; border-radius: 3px; background: #ffb627; }
+.sips i { width: 10px; height: 22px; border-radius: 3px; background: var(--gold); }
+
+/* Wild cards */
+.wild { perspective: 1400px; width: 620px; height: 400px; margin: 3vh auto 0; }
+.wild .inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: flip .9s .9s both cubic-bezier(.3, 1.5, .5, 1); }
+.wild .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 30px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 40px; box-shadow: 0 0 80px rgba(255,79,139,.45); }
+.wild .back { background: repeating-linear-gradient(45deg, #ff4f8b 0 26px, #e23d77 26px 52px); border: 10px solid var(--cream); font: 150px 'Press Start 2P', monospace; color: var(--cream); }
+.wild .front { background: var(--cream); color: var(--bg); border: 10px solid var(--gold); transform: rotateY(180deg); }
+.wild .front h1 { margin: 0 0 18px; font-size: 40px; color: var(--pink); text-shadow: 3px 3px 0 var(--gold); }
+.wild .front p { margin: 0; font-size: 30px; line-height: 1.35; }
+.detail { min-height: 44px; font-size: 34px; color: var(--mint); }
 
 /* Final podium */
 .podium { display: flex; justify-content: center; align-items: flex-end; gap: 22px; margin: 20px 0 30px; }
 .spot { width: 230px; display: flex; flex-direction: column; align-items: center; }
 .spot .who { animation: pop .5s both; }
-.block { width: 100%; box-sizing: border-box; border-radius: 16px 16px 0 0; background: #2b1b5a; padding-top: 16px; font-size: 24px; overflow: hidden; animation: rise .9s ease-out both; }
-.place { font: 40px 'Press Start 2P', monospace; color: #ffb627; margin-bottom: 10px; }
-.p1 .block { height: 270px; background: #ffb627; color: #1a1033; }
-.p1 .place { color: #1a1033; }
+.block { width: 100%; box-sizing: border-box; border-radius: 16px 16px 0 0; background: var(--panel); padding-top: 16px; font-size: 24px; overflow: hidden; animation: rise .9s ease-out both; }
+.place { font: 40px 'Press Start 2P', monospace; color: var(--gold); margin-bottom: 10px; }
+.p1 .block { height: 270px; background: var(--gold); color: var(--bg); box-shadow: 0 0 60px rgba(255,182,39,.5); }
+.p1 .place { color: var(--bg); }
 .p2 .block { height: 190px; }
 .p3 .block { height: 130px; }
 .awards { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
-.award { background: #2b1b5a; border-radius: 14px; padding: 12px 22px; font-size: 22px; animation: pop .5s 2.4s both; }
-.award small { display: block; color: #5ee6b8; text-transform: uppercase; letter-spacing: .1em; font-size: 15px; }
+.award { background: var(--panel); border-radius: 14px; padding: 12px 22px; font-size: 22px; animation: pop .5s 2.4s both; }
+.award small { display: block; color: var(--mint); text-transform: uppercase; letter-spacing: .1em; font-size: 15px; }
 /* Long Shot odds board */
 @keyframes bulbs { 50% { border-color: #ff4f8b; } }
 .tote { max-width: 1150px; margin: 1vh auto 0; background: #0d0820; border: 12px dotted #ffd84d; border-radius: 24px; padding: 20px 36px 28px; animation: bulbs .7s steps(1) infinite; }
@@ -72,12 +130,20 @@ button:disabled { opacity: .4; }
 .tote .timer { margin-top: 18px; }
 .confetti i { position: fixed; top: -30px; width: 12px; height: 20px; border-radius: 3px; animation: fall linear infinite; pointer-events: none; }
 </style>
+<canvas id="bg"></canvas>
 <div id="screen"></div>
+<button id="snd"></button>
+<div id="toast" hidden></div>
+<div id="keys">P pause · S skip game · M sound</div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/sound.js"></script>
 <script src="/avatar.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
-const ROUNDS = 10, SIPS = 3, MAX_PER = 2, ASSIGN_MS = 10000, INTRO_MS = 7000;
+const SIPS = 3, MAX_PER = 2, ASSIGN_MS = 10000, INTRO_MS = 7000, WILD_EVERY = 3;
+const NIGHTS = [['Quick', 5], ['Classic', 10], ['Marathon', 15]];
+let night = 10;
+try { night = Number(localStorage.clinkNight) || 10; } catch (e) {}
 const PROMPTS = [
   'Most likely to be late to their own party',
   'Most likely to win a fight with a goose',
@@ -87,6 +153,15 @@ const PROMPTS = [
 ];
 const socket = io();
 let code = '', players = {}, scores = {}, given = {}, gained = {}, last = {}, phase = 'lobby', round = 0, rounds = 0, game = null, assign = null, deck = [];
+// mult: sip multiplier for this round. buddies: a pair who share every sip this round. roundGain: sips taken this round.
+let mult = 1, doubleNext = false, buddies = null, lastWinner = null, roundGain = {}, wild = null, lastCard = null;
+// Stats for the recap card. rough: the most sips anyone took in a single round.
+let wins = {}, firstOut = {}, rough = null, curGame = '';
+// Host controls: pause holds the night at the next break between rounds; held is what runs on resume.
+let paused = false, held = null, introTimer = null, picking = false, kickArm = null, kickTimer = null;
+// Games switched off in the lobby picker, by name
+let off = new Set();
+try { off = new Set(JSON.parse(localStorage.clinkOff)); } catch (e) {}
 
 const $ = document.getElementById('screen');
 const show = html => { $.innerHTML = html; };
@@ -94,18 +169,123 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const ids = () => Object.keys(players).filter(i => players[i].connected);
 const others = id => ids().filter(i => i !== id).map(i => ({ id: i, name: players[i].name, avatar: players[i].avatar }));
-const face = (id, px) => Avatar.svg(players[id].avatar, px);
+// Characters get visibly tipsier as their sips add up
+const face = (id, px) => Avatar.svg(players[id].avatar, px, Avatar.tipsy(scores[id] || 0));
 function send(id, layout, data = {}) { last[id] = { layout, data }; socket.emit('layout', { id, layout, data }); }
 const sendAll = (layout, data) => ids().forEach(id => send(id, layout, data));
 // Header bar stats on the phone (not saved in last[], so it never replaces the phone's screen)
 const pushStats = id => socket.emit('layout', { id, layout: 'stats', data: { sips: scores[id] || 0, given: given[id] || 0 } });
+// Every sip in the game goes through here. Drinking buddies share each other's sips.
+function addSip(id, n = 1, chain = true) {
+  if (!players[id]) return;
+  scores[id] = (scores[id] || 0) + n;
+  roundGain[id] = (roundGain[id] || 0) + n;
+  pushStats(id);
+  Sfx.play('clink');
+  if (chain && buddies && buddies.includes(id)) addSip(buddies.find(b => b !== id), n, false);
+}
 
-socket.emit('host:create', c => { code = c; lobby(); });
+// Sound toggle: M key or the corner button
+const snd = document.getElementById('snd');
+const sndLabel = () => { snd.textContent = !Sfx.ready() ? 'Click anywhere for sound' : Sfx.isMuted() ? 'Sound off (M)' : 'Sound on (M)'; };
+Sfx.onChange(sndLabel); sndLabel();
+snd.onclick = () => { if (Sfx.ready()) Sfx.toggleMute(); };
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'm') Sfx.toggleMute();
+  if (k === 'p') togglePause();
+  if (k === 's') skipGame();
+});
+
+// ---- Host controls: pause (P), skip the current game (S) ----
+const toast = document.getElementById('toast');
+let flashTimer = null;
+function pauseUi() {
+  toast.hidden = !paused;
+  toast.textContent = held ? 'Paused. Press P to carry on' : 'Pausing after this round. Press P to cancel';
+}
+function flash(text) {
+  toast.hidden = false; toast.textContent = text;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(pauseUi, 2500);
+}
+// Every break between rounds goes through here, so a pause always lands somewhere safe
+function advance(fn) {
+  if (!paused) return fn();
+  held = fn;
+  pauseUi();
+  sendAll('wait', { text: 'Paused. Grab a refill.' });
+}
+function togglePause() {
+  if (phase === 'lobby' || phase === 'over') return;
+  paused = !paused;
+  const fn = held;
+  held = null;
+  pauseUi();
+  if (!paused && fn) fn();
+}
+function skipGame() {
+  if (phase !== 'intro' && phase !== 'play') return;
+  clearTimeout(introTimer);
+  if (phase === 'play' && game) {
+    game.done = true; game.phase = 'skipped';
+    [game.cap, game.timer, game.tick].forEach(t => { clearTimeout(t); clearInterval(t); });
+  }
+  game = null;
+  // The skipped game doesn't count as a round: deal another in its place
+  round--;
+  Sfx.play('whoosh');
+  flash('Skipped. Dealing another game');
+  nextRound();
+}
+
+// ---- Surviving a TV reload: the night is saved between rounds and picked back up ----
+const SAVE = 'clinkSave';
+function save() {
+  const inNight = phase !== 'lobby' && phase !== 'over';
+  try {
+    localStorage[SAVE] = JSON.stringify({ at: Date.now(), code, inNight, round, rounds, night, doubleNext, lastWinner, scores, given, wins, firstOut, rough,
+      deck: deck.map(g => g.name), players: Object.values(players).map(({ id, name, avatar }) => ({ id, name, avatar })) });
+  } catch (e) {}
+}
+function restore(s, live) {
+  code = s.code;
+  s.players.forEach(p => { players[p.id] = { ...p, connected: false }; });
+  // The server knows who is connected right now, including anyone who joined while the TV was away
+  live.forEach(p => { players[p.id] = { id: p.id, name: p.name, avatar: players[p.id]?.avatar || Avatar.random(), connected: p.connected }; });
+  Object.keys(players).forEach(id => { if (!live.some(p => p.id === id)) delete players[id]; });
+  if (!s.inNight) { Object.keys(players).forEach(id => { scores[id] = 0; }); sendAll('customize'); return lobby(); }
+  ({ round, rounds, night, doubleNext, lastWinner, scores, given, wins, firstOut, rough } = s);
+  Object.keys(players).forEach(id => { scores[id] ??= 0; });
+  deck = s.deck.map(n => GAMES.find(g => g.name === n)).filter(Boolean);
+  phase = 'board';
+  Sfx.music('game');
+  const rows = ranked().map(id => `<div class="row"><b>${placeOf(id)}. ${face(id, 44)} ${esc(players[id].name)}</b><b>${scores[id]}</b></div>`).join('');
+  show(`<h1>Back in business</h1><p>Picking up after round ${round} of ${rounds}</p><div class="board">${rows}</div>`);
+  ids().forEach(pushStats);
+  sendAll('wait', { text: 'The TV is back. Next round coming up.' });
+  setTimeout(() => advance(nextRound), 5000);
+}
+function boot() {
+  const create = () => socket.emit('host:create', c => { code = c; lobby(); });
+  let s = null;
+  try { s = JSON.parse(localStorage[SAVE]); } catch (e) {}
+  if (!s || !s.code || Date.now() - s.at > 6 * 3600 * 1000) return create();
+  socket.emit('host:resume', s.code, r => r && r.ok ? restore(s, r.players) : create());
+}
+
+// First connection: start a room (or pick the old one back up). Later reconnects, after a wifi blip: reclaim the room.
+let booted = false;
+socket.on('connect', () => {
+  if (!booted) { booted = true; return boot(); }
+  if (code) socket.emit('host:resume', code, r => { if (!r || !r.ok) flash('Lost the room. Reload the page to start a new one.'); });
+});
 
 socket.on('player:joined', ({ id, name }) => {
   players[id] = { id, name, connected: true, avatar: players[id]?.avatar || Avatar.random() };
   scores[id] ??= 0;
   pushStats(id);
+  Sfx.play('pop');
   if (phase === 'lobby') { send(id, 'customize'); lobby(); }
   else if (last[id]) send(id, last[id].layout, last[id].data);
   else send(id, 'wait', { text: 'Joined. You play next round.' });
@@ -116,17 +296,62 @@ socket.on('input', ({ id, data }) => {
   if (data.avatar) { players[id].avatar = Avatar.fix(data.avatar); if (phase === 'lobby') lobby(); return; }
   if (phase === 'play' && game) game.input(id, data);
   else if (phase === 'assign' && assign && id === assign.winner) assignInput(data);
+  else if (phase === 'wild' && wild && wild.input) wild.input(id, data);
 });
 
+const LOGO = [{ d: 0, f: 0, h: 0, c: 0 }, { d: 4, f: 2, h: 0, c: 0 }].map(a => `<span>${Avatar.svg(a, 84)}</span>`);
 function lobby() {
   phase = 'lobby';
+  paused = false; held = null; toast.hidden = true;
+  Sfx.music('lobby');
+  save();
+  if (picking) return gamePicker();
   const url = location.origin + '/play.html?code=' + code;
-  show(`<h1>Clink!</h1><p>Room ${code}</p><div id="qr"></div><p>${url}</p>
-    <div class="crew">${Object.values(players).map(p => `<figure style="opacity:${p.connected ? 1 : .4}">${Avatar.svg(p.avatar, 90)}${esc(p.name)}</figure>`).join('')}</div>
-    <p>Sips are just points. Drink at your own pace, or swap in water.</p>
-    <button onclick="start()" ${ids().length < 2 ? 'disabled' : ''}>Start (everyone is 21+)</button>`);
+  const crew = Object.values(players).map((p, k) => `<figure onclick="kickTap('${p.id}')" style="cursor:pointer; opacity:${p.connected ? 1 : .4}; animation-delay:${k * -170}ms">
+    ${Avatar.svg(p.avatar, 90)}${kickArm === p.id ? '<span class="hot">Remove?</span>' : esc(p.name)}</figure>`).join('');
+  const on = GAMES.filter(g => !off.has(g.name)).length;
+  show(`<div class="lobby">
+    <div class="panel join"><div class="kicker">Scan to join</div><br><div id="qr"></div><div class="code">${code}</div><small>${url}</small></div>
+    <div>
+      <div class="logo">${LOGO[0]}<h1>Clink!</h1>${LOGO[1]}</div>
+      <div class="crew">${crew || '<span class="fine">Waiting for the first drink to walk in...</span>'}</div>
+      <div class="seg">${NIGHTS.map(([name, n]) => `<button class="${n === night ? 'on' : ''}" onclick="setNight(${n})">${name} · ${n}</button>`).join('')}</div>
+      <div class="seg"><button onclick="picking = true; lobby()">Games · ${on} of ${GAMES.length}</button></div><br>
+      <button onclick="start()" ${ids().length < 2 || !on ? 'disabled' : ''}>Start (everyone is 21+)</button>
+      <p class="fine">${on && on < night ? `Only ${on} game${on === 1 ? ' is' : 's are'} switched on, so the night will be ${on} round${on === 1 ? '' : 's'}. ` : ''}Sips are just points. Drink at your own pace, or swap in water.<br>Click a player twice to remove them.</p>
+    </div></div>`);
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   document.getElementById('qr').innerHTML = qr.createSvgTag(6);
+}
+// Choose which games are in tonight's deck
+function gamePicker() {
+  const on = GAMES.filter(g => !off.has(g.name)).length;
+  show(`<h1 style="margin:0 0 6px">Tonight's games</h1><p class="fine">Click a game to switch it on or off. ${on} of ${GAMES.length} on.</p>
+    <div class="games">${GAMES.map((g, i) => `<button class="${off.has(g.name) ? '' : 'on'}" title="${esc(g.how)}" onclick="toggleGame(${i})">${g.name}</button>`).join('')}</div>
+    <p><button class="ghost" onclick="setGames(true)">All on</button> <button class="ghost" onclick="setGames(false)">All off</button> <button onclick="picking = false; lobby()">Done</button></p>`);
+}
+function saveOff() { try { localStorage.clinkOff = JSON.stringify([...off]); } catch (e) {} Sfx.play('tap'); lobby(); }
+function toggleGame(i) { const n = GAMES[i].name; if (!off.delete(n)) off.add(n); saveOff(); }
+function setGames(on) { off = new Set(on ? [] : GAMES.map(g => g.name)); saveOff(); }
+// First click arms it ("Remove?"), second click within 3 seconds removes the player
+function kickTap(id) {
+  clearTimeout(kickTimer);
+  if (kickArm !== id) {
+    kickArm = id;
+    kickTimer = setTimeout(() => { kickArm = null; if (phase === 'lobby') lobby(); }, 3000);
+    return lobby();
+  }
+  kickArm = null;
+  socket.emit('kick', id);
+  [players, scores, given, last].forEach(o => delete o[id]);
+  Sfx.play('out');
+  lobby();
+}
+function setNight(n) {
+  night = n;
+  try { localStorage.clinkNight = n; } catch (e) {}
+  Sfx.play('tap');
+  lobby();
 }
 
 // Every minigame, with its how-to card. controls: a key of MOCKS (draws the phone mockup).
@@ -148,6 +373,13 @@ const GAMES = [
   { name: 'Conga Line', how: 'Hold left or right to steer. Your line grows behind you. Hit any line or the wall and you are out.', controls: 'lr', make: () => congaLine() },
   { name: 'Happy Hour', how: 'Run left and right, JUMP for the high ones. Gold limes are worth 3. Slam into people to knock theirs loose!', controls: 'jump', make: () => happyHour() },
   { name: 'Spill Zone', how: 'Steer around the bar spilling your drink everywhere. Cover the most floor in 30 seconds.', controls: 'lr', make: () => spillZone() },
+  { name: 'Beer Pong', how: 'A crosshair wanders over your cups. Tap to throw when it is over one. First to sink all 6 wins.', controls: 'tap', make: () => beerPong() },
+  { name: 'Shuffle Shot', how: 'Hold to charge, let go to slide down the bar. Stop closest to the edge without falling off. Best of 3 slides.', controls: 'hold', make: () => shuffleShot() },
+  { name: 'Pour Decisions', how: 'Hold to pour and stop right on the line. The tap sputters, so watch your glass. Overflow is a spill. Closest over 3 pours wins.', controls: 'hold', make: () => pourDecisions() },
+  { name: 'Flip Cup', how: 'Two teams, one cup at a time. Tap FLIP when the needle is in the green. First team to flip all 6 wins.', controls: 'tap', make: () => flipCup() },
+  { name: 'Clink!', how: 'Feel the beat, then it goes quiet. Everyone taps on the gold beat to clink together. Most out of sync takes a sip, every toast.', controls: 'tap', make: () => clinkGame() },
+  { name: 'Darts', how: 'Two taps per dart: the first locks the crosshair side to side, the second locks it up and down. Three darts, highest total wins.', controls: 'tap', make: () => darts() },
+  { name: 'King of the Keg', how: 'Climb the crates and stand on the keg, alone, to wear the crown. Run into people to knock them off. First to 8 seconds as king wins.', controls: 'jump', make: () => kingOfTheKeg() },
   { name: 'Tug of War', how: 'Two teams. Mash PULL to drag the rope to your side. Top puller on the winning team wins.', controls: 'tap', make: () => tugOfWar(), allow: n => n % 2 === 0 },
 ];
 const allowed = (info, n) => !info.allow || info.allow(n);
@@ -155,28 +387,38 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 
 function newGame() { sendAll('customize'); lobby(); }
 function start() {
-  round = 0; given = {}; gained = {};
+  round = 0; given = {}; gained = {}; wins = {}; firstOut = {}; rough = null; doubleNext = false; buddies = null; lastWinner = null; lastCard = null;
+  Sfx.music('game');
   Object.keys(scores).forEach(i => scores[i] = 0);
   ids().forEach(pushStats);
   // Never repeat a game within one night, so rounds are capped at the size of the deck
-  deck = shuffle(GAMES.filter(info => allowed(info, ids().length)));
-  rounds = Math.min(ROUNDS, deck.length);
+  deck = shuffle(GAMES.filter(info => !off.has(info.name) && allowed(info, ids().length)));
+  if (!deck.length) return;
+  phase = 'start';
+  rounds = Math.min(night, deck.length);
   nextRound();
 }
 
 function nextRound() {
+  save();
   round++;
   // Player count can change mid-night, so skip games that no longer fit
   const i = deck.findLastIndex(info => allowed(info, ids().length));
   if (i < 0) { rounds = --round; return podium(); }
   phase = 'intro';
+  roundGain = {};
+  // The last round is always Last Call: double sips. Double Trouble does the same for any round.
+  mult = round === rounds || doubleNext ? 2 : 1;
+  doubleNext = false;
   const info = deck.splice(i, 1)[0];
+  curGame = info.name;
   howTo(info);
-  setTimeout(() => { phase = 'play'; game = info.make(); game.start(); }, INTRO_MS);
+  introTimer = setTimeout(() => { phase = 'play'; game = info.make(); game.start(); }, INTRO_MS);
 }
 
 const MOCKS = {
   tap: '<b>TAP</b>',
+  hold: '<b>HOLD</b>',
   lr: '<div><b>◀</b><b>▶</b></div>',
   steer: '<div><b>◀</b><b>▶</b></div><b class="boost">BOOST</b>',
   shove: '<div><b>◀</b><b>▶</b></div><b class="boost">SHOVE</b>',
@@ -187,40 +429,16 @@ const MOCKS = {
   vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
 };
 function howTo(info) {
-  show(`<div class="intro"><div><div class="kicker">Round ${round} of ${rounds}</div><h1>${info.name}</h1><p>${info.how}</p></div>
+  const badge = round === rounds ? 'Last call! Double sips' : mult > 1 ? 'Double Trouble! Double sips' : '';
+  show(`<div class="intro"><div><div class="kicker">Round ${round} of ${rounds}</div><h1>${info.name}</h1><p>${info.how}</p>${badge ? `<div class="badge">${badge}</div>` : ''}</div>
       <div class="mock">${MOCKS[info.controls]}</div></div>
     <div class="timer"><i style="animation-duration:${INTRO_MS}ms"></i></div>
     <div class="parade">${ids().map((i, k) => `<div class="hop" style="animation-delay:${k * 90}ms">${face(i, 70)}</div>`).join('')}</div>`);
-  sendAll('intro', { name: info.name, how: info.how });
+  Sfx.play(badge ? 'fanfare' : 'card');
+  sendAll('intro', { name: info.name, how: info.how, badge, buzz: 40 });
 }
 
 // ---- minigames: each calls finish(winnerId, label) ----
-function quickDraw() {
-  const g = { drawn: false, out: new Set(), done: false, t: [] };
-  g.start = () => {
-    show('<h1>Quick Draw</h1><p>Wait for DRAW, then tap. Early taps are out.</p>');
-    sendAll('button', { label: 'WAIT', color: '#ff5a4f' });
-    g.t.push(setTimeout(() => {
-      g.drawn = true;
-      show('<h1 class="big">DRAW!</h1>');
-      ids().filter(i => !g.out.has(i)).forEach(i => send(i, 'button', { label: 'TAP!', color: '#5ee6b8' }));
-      g.t.push(setTimeout(() => end(null), 5000));
-    }, 2000 + Math.random() * 3000));
-  };
-  g.input = id => {
-    if (g.done || g.out.has(id)) return;
-    if (!g.drawn) { g.out.add(id); return send(id, 'wait', { text: 'False start. You are out.' }); }
-    end(id);
-  };
-  function end(id) {
-    if (g.done) return;
-    g.done = true; g.t.forEach(clearTimeout);
-    const pool = ids().filter(i => !g.out.has(i));
-    finish(id ?? pick(pool.length ? pool : ids()), 'fastest draw');
-  }
-  return g;
-}
-
 function mostLikely() {
   const g = { votes: {}, done: false };
   g.start = () => {
@@ -247,116 +465,111 @@ function mostLikely() {
   return g;
 }
 
-// Phones run their own countdown + clock and report results, so wifi lag doesn't matter.
-// The TV clock below is just for show.
+// Countdown before a game starts. Phones run the same countdown for Mash and Stopwatch.
 const COUNTDOWN = 3000;
-const crew = inner => `<div class="crew">${ids().map(i => `<figure>${face(i, 90)}${esc(players[i].name)}${inner(i)}</figure>`).join('')}</div>`;
-
-function mash() {
-  const MS = 5000;
-  const g = { taps: {}, done: false };
-  g.start = () => {
-    ids().forEach(i => g.taps[i] = 0);
-    sendAll('mash', { count: COUNTDOWN, ms: MS });
-    const t0 = Date.now();
-    g.tick = setInterval(() => {
-      const el = Date.now() - t0;
-      const title = el < COUNTDOWN ? `Mash in ${Math.ceil((COUNTDOWN - el) / 1000)}` : el < COUNTDOWN + MS ? `MASH! ${((COUNTDOWN + MS - el) / 1000).toFixed(1)}` : 'Time!';
-      const max = Math.max(20, ...Object.values(g.taps));
-      show(`<h1>${title}</h1><p>Tap your phone as fast as you can</p>` +
-        crew(i => `<div class="bar"><i style="width:${100 * (g.taps[i] || 0) / max}%"></i></div>${g.taps[i] || 0}`));
-    }, 100);
-    g.timer = setTimeout(end, COUNTDOWN + MS + 1500);
-  };
-  g.input = (id, d) => {
-    if (g.done || typeof d.mash !== 'number') return;
-    g.taps[id] = Math.min(150, Math.max(g.taps[id] || 0, Math.floor(d.mash)));
-  };
-  function end() {
-    if (g.done) return;
-    g.done = true; clearInterval(g.tick); clearTimeout(g.timer);
-    const max = Math.max(...ids().map(i => g.taps[i] || 0));
-    const top = ids().filter(i => (g.taps[i] || 0) === max);
-    finish(pick(top), `${max} taps`);
-  }
-  return g;
-}
-
-function stopwatch() {
-  const LIMIT = 10000;
-  const g = { times: {}, done: false };
-  const fmt = t => t == null ? 'BUST' : (t / 1000).toFixed(2);
-  g.start = () => {
-    sendAll('stopwatch', { count: COUNTDOWN, limit: LIMIT });
-    const t0 = Date.now();
-    g.tick = setInterval(() => {
-      const el = Date.now() - t0 - COUNTDOWN;
-      const clock = el < 0 ? `<h1>Get ready ${Math.ceil(-el / 1000)}</h1>` : `<div class="big ${el > 8000 ? 'hot' : ''}">${(Math.min(el, LIMIT) / 1000).toFixed(2)}</div>`;
-      show(`${clock}<p>Stop as close to 10.00 as you dare. Go over and you bust.</p>` +
-        crew(i => `<div class="${i in g.times && g.times[i] == null ? 'hot' : ''}" style="font-size:34px">${i in g.times ? fmt(g.times[i]) : '...'}</div>`));
-    }, 50);
-    g.timer = setTimeout(end, COUNTDOWN + LIMIT + 1500);
-  };
-  g.input = (id, d) => {
-    if (g.done || !('time' in d) || id in g.times) return;
-    g.times[id] = typeof d.time === 'number' && d.time >= 0 && d.time <= LIMIT ? d.time : null;
-    if (ids().every(i => i in g.times)) end();
-  };
-  function end() {
-    if (g.done) return;
-    g.done = true; clearInterval(g.tick); clearTimeout(g.timer);
-    const order = ids().sort((a, b) => (g.times[b] ?? -1) - (g.times[a] ?? -1));
-    show(`<h1>Results</h1>` + order.map(i => `<div class="row"><span>${face(i, 44)} ${esc(players[i].name)}</span><span class="${g.times[i] == null ? 'hot' : ''}">${fmt(g.times[i])}</span></div>`).join(''));
-    const best = order[0];
-    setTimeout(() => g.times[best] == null
-      ? finish(pick(ids()), 'everyone busted, so a random winner')
-      : finish(best, `stopped at ${fmt(g.times[best])}`), 4000);
-  }
-  return g;
-}
 
 // ---- winner hands out sips (tap names) ----
 function finish(winner, label, sips = SIPS) {
   phase = 'assign';
-  const cap = Math.min(sips, MAX_PER * (ids().length - 1));
-  assign = { winner, label, given: {}, left: cap };
+  lastWinner = winner;
+  wins[winner] = (wins[winner] || 0) + 1;
+  const maxPer = MAX_PER * mult;
+  const cap = Math.min(sips * mult, maxPer * (ids().filter(i => i !== winner).length));
+  assign = { winner, label, given: {}, left: cap, maxPer };
   ids().filter(i => i !== winner).forEach(i => send(i, 'wait', { text: `${players[winner].name} is handing out sips` }));
+  const pair = buddies ? `<p class="fine">Drinking buddies ${buddies.map(i => esc(players[i].name)).join(' + ')} share every sip.</p>` : '';
+  show(`<div class="champ"><div class="rays"></div>${face(winner, 170)}</div><h1 style="margin:10px 0">${esc(players[winner].name)} wins</h1>
+    <p>${esc(label)}. <span id="left"></span></p><div id="chips"></div>${pair}`);
   renderAssign();
   if (!players[winner].connected) return autoAssign();
   sendAssign();
-  assign.timer = setTimeout(autoAssign, ASSIGN_MS);
+  assign.timer = setTimeout(autoAssign, ASSIGN_MS * (mult > 1 ? 1.4 : 1));
 }
 function renderAssign() {
-  const given = Object.keys(assign.given).map(i => `<span class="chip">${esc(players[i].name)} +${assign.given[i]}</span>`).join('');
-  show(`${face(assign.winner, 160)}<h1>${esc(players[assign.winner].name)} wins</h1><p>${assign.label}. ${assign.left} sips left to give.</p><div>${given}</div>`);
+  document.getElementById('left').textContent = `${sips(assign.left)} left to give${mult > 1 ? ' (double round!)' : ''}.`;
+  document.getElementById('chips').innerHTML = Object.keys(assign.given).map(i => `<span class="chip" style="animation:none">${esc(players[i].name)} +${assign.given[i]}</span>`).join('');
 }
 function sendAssign() {
   const a = assign;
   send(a.winner, 'pick', {
-    title: `Give a sip (${a.left} left, max ${MAX_PER} each)`,
-    options: others(a.winner).filter(o => (a.given[o.id] || 0) < MAX_PER),
+    title: `Give a sip (${a.left} left, max ${a.maxPer} each)`,
+    options: others(a.winner).filter(o => (a.given[o.id] || 0) < a.maxPer),
+    buzz: [60, 40, 60],
   });
 }
 function giveSip(id) {
   assign.given[id] = (assign.given[id] || 0) + 1;
-  assign.left--; scores[id]++;
+  assign.left--;
   given[assign.winner] = (given[assign.winner] || 0) + 1;
+  addSip(id);
 }
 function assignInput(d) {
   const a = assign;
-  if (!d.pick || a.left <= 0 || d.pick === a.winner || !players[d.pick] || (a.given[d.pick] || 0) >= MAX_PER) return;
+  if (!d.pick || a.left <= 0 || d.pick === a.winner || !players[d.pick] || (a.given[d.pick] || 0) >= a.maxPer) return;
   giveSip(d.pick); renderAssign();
   if (a.left === 0) endAssign(); else sendAssign();
 }
 function autoAssign() {
   while (assign.left > 0) {
-    const c = others(assign.winner).filter(o => (assign.given[o.id] || 0) < MAX_PER);
+    const c = others(assign.winner).filter(o => (assign.given[o.id] || 0) < assign.maxPer);
     if (!c.length) break;
     giveSip(pick(c).id);
   }
+  renderAssign();
   endAssign();
 }
-function endAssign() { ids().forEach(pushStats); gained = assign.given; clearTimeout(assign.timer); assign = null; setTimeout(board, 1500); }
+function endAssign() {
+  for (const id in roundGain) if (!rough || roundGain[id] > rough.n) rough = { id, n: roundGain[id], game: curGame };
+  ids().forEach(pushStats); gained = roundGain; clearTimeout(assign.timer); assign = null; buddies = null; setTimeout(board, 1500);
+}
+
+// ---- Wild cards: flipped between rounds, every few rounds ----
+// run(done): apply the card, then call done(text) with what happened.
+const lowest = () => { const m = Math.min(...ids().map(i => scores[i])); return pick(ids().filter(i => scores[i] === m)); };
+const highest = () => { const m = Math.max(...ids().map(i => scores[i])); return pick(ids().filter(i => scores[i] === m)); };
+// Ask one player to choose someone else. Picks at random if they take too long.
+function choose(chooser, title, then) {
+  const go = id => { if (!wild.input) return; wild.input = null; clearTimeout(wild.timer); then(id); };
+  wild.input = (id, d) => { if (id === chooser && d.pick && d.pick !== chooser && players[d.pick]) go(d.pick); };
+  wild.timer = setTimeout(() => go(pick(others(chooser)).id), ASSIGN_MS);
+  send(chooser, 'pick', { title, options: others(chooser), single: true, buzz: [60, 40, 60] });
+}
+const CARDS = [
+  { name: 'Social!', text: 'Glasses up. Everyone takes a sip.', run: done => { ids().forEach(i => addSip(i, 1, false)); done('Cheers, everybody!'); } },
+  { name: 'Double Trouble', text: 'The next game is worth double sips.', run: done => { doubleNext = true; done('Play like you mean it.'); } },
+  { name: 'Top Dog', text: 'Whoever is winning takes 2 sips. Heavy is the head.', run: done => { const id = lowest(); addSip(id, 2); done(`${players[id].name} takes 2.`); } },
+  { name: 'House Special', text: () => `Every ${wild.drink.name} in the room takes a sip.`,
+    setup: () => { wild.drink = Avatar.PARTS.d[players[pick(ids())].avatar.d]; },
+    run: done => { const hit = ids().filter(i => Avatar.PARTS.d[players[i].avatar.d] === wild.drink); hit.forEach(i => addSip(i)); done(`That is ${hit.map(i => players[i].name).join(', ')}.`); } },
+  { name: 'Nemesis', text: () => `${players[wild.who].name} picks a drinking buddy. Next round, when one sips, both sip.`,
+    setup: () => { wild.who = players[lastWinner]?.connected ? lastWinner : pick(ids()); },
+    run: done => choose(wild.who, 'Pick your drinking buddy', id => { buddies = [wild.who, id]; done(`${players[wild.who].name} + ${players[id].name} are drinking buddies.`); }) },
+  { name: 'Revenge', text: () => `${players[wild.who].name} has taken the most sips. They pick someone to take 2.`,
+    setup: () => { wild.who = highest(); },
+    run: done => choose(wild.who, 'Revenge! Who takes 2 sips?', id => { addSip(id, 2); done(`${players[id].name} takes 2. Cold.`); }) },
+];
+const wildDue = () => (round + 1) % WILD_EVERY === 0 && round + 1 < rounds && ids().length > 1;
+function wildCard() {
+  phase = 'wild';
+  roundGain = {};
+  const card = lastCard = pick(CARDS.filter(c => c !== lastCard));
+  wild = { card, input: null };
+  if (card.setup) card.setup();
+  const text = typeof card.text === 'function' ? card.text() : card.text;
+  show(`<div class="kicker">Wild card</div><div class="wild"><div class="inner"><div class="face back">?</div>
+    <div class="face front"><h1>${card.name}</h1><p>${esc(text)}</p></div></div></div><p class="detail" id="detail"></p>`);
+  sendAll('wait', { text: `Wild card: ${card.name} ${text}`, buzz: 40 });
+  Sfx.play('drum');
+  setTimeout(() => {
+    Sfx.play('card');
+    card.run(detail => {
+      const el = document.getElementById('detail');
+      if (el) el.textContent = detail;
+      ids().forEach(pushStats);
+      setTimeout(() => advance(nextRound), 4500);
+    });
+  }, 2400);
+}
 
 // Ties share a place: your place is 1 + how many people have strictly fewer sips
 const sips = n => `${n} sip${n === 1 ? '' : 's'}`;
@@ -366,15 +579,22 @@ const ranked = () => Object.keys(players).sort((a, b) => scores[a] - scores[b]);
 function board() {
   if (round >= rounds) return podium();
   phase = 'board';
-  const rows = ranked().map(id => `<div class="row"><b>${placeOf(id)}. ${face(id, 44)} ${esc(players[id].name)} ${gained[id] ? `<em>+${gained[id]}</em>` : ''}</b>
+  const rows = ranked().map((id, k) => `<div class="row" style="animation-delay:${k * 70}ms"><b>${placeOf(id)}. ${face(id, 44)} ${esc(players[id].name)} ${gained[id] ? `<em>+${gained[id]}</em>` : ''}</b>
     <b><span class="sips">${'<i></i>'.repeat(Math.min(scores[id], 20))}</span>${scores[id]}</b></div>`).join('');
-  show(`<h1>Round ${round} of ${rounds}</h1><p>Lowest sip score wins</p>${rows}`);
+  show(`<h1>Round ${round} of ${rounds}</h1><p>Lowest sip score wins</p><div class="board">${rows}</div>`);
+  Sfx.play('lock');
   sendAll('wait', { text: 'Check the screen' });
-  setTimeout(nextRound, 6000);
+  save();
+  setTimeout(() => advance(() => wildDue() ? wildCard() : nextRound()), 6000);
 }
 
 function podium() {
   phase = 'over';
+  paused = false; held = null; toast.hidden = true;
+  save();
+  Sfx.music('podium');
+  Sfx.play('drum');
+  setTimeout(() => Sfx.play('fanfare'), 1300);
   const order = ranked();
   // Podium order on screen: 2nd, 1st, 3rd. Blocks rise 3rd -> 2nd -> 1st.
   const spots = [[order[1], 'p2', .6], [order[0], 'p1', 1.2], [order[2], 'p3', 0]].filter(s => s[0]);
@@ -391,10 +611,36 @@ function podium() {
   const confetti = Array.from({ length: 70 }, (_, k) => `<i style="left:${Math.random() * 100}vw; background:${colors[k % 5]}; animation-duration:${3 + Math.random() * 4}s; animation-delay:${1.5 + Math.random() * 4}s"></i>`).join('');
   show(`<div class="confetti">${confetti}</div><h1>Cheers!</h1><div class="podium">${podiumHtml}</div>${rest}
     <div class="awards">${most(given, 'Most generous', n => `handed out ${sips(n)}`)}${most(scores, 'Thirstiest', n => `took ${sips(n)}`)}</div>
-    <p><button onclick="newGame()">New game</button></p>`);
+    <p><button onclick="recap()">Recap card</button> <button class="ghost" onclick="newGame()">New game</button></p>`);
   ids().forEach(id => send(id, 'wait', { text: `You finished #${placeOf(id)} with ${sips(scores[id])}. Cheers!` }));
 }
 </script>
 <script src="/vendor/matter.min.js"></script>
 <script src="/arcade.js"></script>
 <script src="/arcade2.js"></script>
+<script src="/arcade3.js"></script>
+<script src="/arcade4.js"></script>
+<script src="/arcade5.js"></script>
+<script src="/recap.js"></script>
+<script>
+// Bubbles drifting up behind everything, like the room is inside a glass
+(() => {
+  const c = document.getElementById('bg'), x = c.getContext('2d');
+  const fit = () => { c.width = innerWidth; c.height = innerHeight; };
+  fit(); addEventListener('resize', fit);
+  const bs = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), r: 5 + Math.random() * 28, v: .012 + Math.random() * .04, w: Math.random() * 6 }));
+  (function loop(now) {
+    const t = now / 1000 || 0;
+    x.clearRect(0, 0, c.width, c.height);
+    x.lineWidth = 3;
+    for (const b of bs) {
+      const y = c.height + 40 - ((b.y + t * b.v) % 1) * (c.height + 80), bx = b.x * c.width + Math.sin(t * .7 + b.w) * 18;
+      x.strokeStyle = 'rgba(255,243,214,.09)';
+      x.beginPath(); x.arc(bx, y, b.r, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = 'rgba(255,243,214,.1)';
+      x.beginPath(); x.arc(bx - b.r * .35, y - b.r * .35, b.r * .16, 0, Math.PI * 2); x.fill();
+    }
+    requestAnimationFrame(loop);
+  })();
+})();
+</script>

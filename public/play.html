@@ -2,31 +2,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Clink!</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
-* { box-sizing: border-box; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 16px; background: #1a1033; color: #fff3d6; font: 20px system-ui, sans-serif; text-align: center; }
+* { box-sizing: border-box; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 16px; color: #fff3d6; font: 20px system-ui, sans-serif; text-align: center;
+  background: radial-gradient(500px 400px at 0% 0%, #47207e 0%, transparent 70%), radial-gradient(500px 400px at 100% 100%, #6a1c5e 0%, transparent 70%), #1a1033; background-attachment: fixed; }
 #ui { display: flex; flex-direction: column; gap: 12px; }
+h1 { font: 34px 'Press Start 2P', monospace; color: #ffb627; text-shadow: 3px 3px 0 #a8326a; margin: 0 0 8px; }
 h2 { margin: 8px 0; }
-input, button { font: inherit; padding: 16px; border-radius: 12px; border: 0; }
-button { background: #ff4f8b; color: #fff; }
+input, button { font: inherit; padding: 16px; border-radius: 14px; border: 0; }
+input { background: #fff3d6; color: #1a1033; text-align: center; font-weight: 600; }
+button { background: #ff4f8b; color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.3); transition: transform .05s, box-shadow .05s; }
+button:active, button.on { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.3); filter: brightness(.85); }
 button:disabled { opacity: .4; }
 button.ghost { background: #2b1b5a; color: #fff3d6; }
-.big { min-height: 70vh; font-size: 40px; background: #ffb627; color: #1a1033; }
-.me { display: flex; justify-content: center; }
-.opt { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; background: #2b1b5a; border-radius: 12px; }
-.opt button { background: none; font-size: 28px; padding: 12px 0; }
+.big { min-height: 70vh; font-size: 40px; font-weight: 800; background: #ffb627; color: #1a1033; border-radius: 28px; }
+.me { display: flex; justify-content: center; animation: bob 1.2s ease-in-out infinite alternate; }
+@keyframes bob { to { transform: translateY(-8px); } }
+@keyframes ping { from { background: #ff4f8b; } }
+.opt { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; background: #2b1b5a; border-radius: 14px; }
+.opt button { background: none; box-shadow: none; font-size: 26px; padding: 7px 0; }
+@keyframes tipsy2 { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes tipsy3 { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+svg.tipsy2 { animation: tipsy2 1.3s ease-in-out infinite alternate; transform-origin: 50% 95%; }
+svg.tipsy3 { animation: tipsy3 .8s ease-in-out infinite alternate; transform-origin: 50% 95%; }
 .opt small { display: block; opacity: .6; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
 .pick { display: flex; align-items: center; gap: 12px; text-align: left; }
-#bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #2b1b5a; font-size: 15px; }
+#bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #2b1b5a; font-size: 15px; z-index: 2; }
+#bar.ping { animation: ping .8s; }
 #bar svg { flex: none; }
 #bar span { margin-left: auto; opacity: .8; }
 body.in { padding-top: 60px; }
 .pad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.pad button { min-height: 70vh; font-size: 64px; background: #ffb627; color: #1a1033; }
+.pad button { min-height: 70vh; font-size: 64px; background: #ffb627; color: #1a1033; border-radius: 28px; }
 .pad.boost button { min-height: 52vh; }
-.pad button.on { filter: brightness(.75); }
-button.boost { min-height: 18vh; font-size: 32px; }
+button.boost { min-height: 18vh; font-size: 32px; font-weight: 800; border-radius: 22px; }
 .kicker { color: #5ee6b8; text-transform: uppercase; letter-spacing: .15em; font-size: 14px; }
+.badge { align-self: center; background: #ff5a4f; color: #fff; border-radius: 999px; padding: 6px 16px; font-size: 15px; text-transform: uppercase; letter-spacing: .08em; }
 .how { font-size: 22px; line-height: 1.4; margin: 0; }
 .count { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 12px; align-items: center; }
 .count.two { grid-template-columns: 1fr 1fr; }
@@ -45,20 +57,23 @@ const store = (() => { try { localStorage.setItem('t', '1'); return localStorage
 const socket = io();
 const id = store.pgId || (store.pgId = Math.random().toString(36).slice(2, 12));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let joined = false, got = false;
+let joined = false, got = false, stats = { sips: 0, given: 0 };
 let avatar = (() => { try { return Avatar.fix(JSON.parse(store.pgAv)); } catch (e) { return Avatar.random(); } })();
-const me = (px = 140) => `<div class="me">${Avatar.svg(avatar, px)}</div>`;
+// Your character gets tipsier as your sips add up, same as on the TV
+const lvl = () => Avatar.tipsy(stats.sips);
+const me = (px = 140) => `<div class="me">${Avatar.svg(avatar, px, lvl())}</div>`;
 const sendAvatar = () => { store.pgAv = JSON.stringify(avatar); header(); if (joined) socket.emit('input', { avatar }); };
-let stats = { sips: 0, given: 0 };
+// Android phones buzz on big moments. iPhones do not support this, and that is fine.
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 function header() {
   const bar = document.getElementById('bar');
   bar.hidden = !joined;
   document.body.classList.toggle('in', joined);
-  bar.innerHTML = `${Avatar.svg(avatar, 24)}<b>${esc(store.pgName || '')}</b><span>${stats.sips} sips · ${stats.given} given</span>`;
+  bar.innerHTML = `${Avatar.svg(avatar, 24, lvl())}<b>${esc(store.pgName || '')}</b><span>${stats.sips} sips · ${stats.given} given</span>`;
 }
 
 function form(err = '') {
-  ui.innerHTML = `<h2>Join Clink!</h2>
+  ui.innerHTML = `<h1>Clink!</h1>
     <input id="c" placeholder="Room code" maxlength="4" autocapitalize="characters">
     <input id="n" placeholder="Your name (required)" maxlength="12">
     <button id="go" disabled>Join</button><p>${esc(err)}</p>`;
@@ -80,19 +95,20 @@ function join() {
   });
 }
 socket.on('connect', () => { if (joined) join(); });
+socket.on('kicked', () => { joined = false; stats = { sips: 0, given: 0 }; header(); form('The host removed you from the room.'); });
 socket.on('host:left', () => { joined = false; stats = { sips: 0, given: 0 }; header(); form('The host left. Enter a new room code.'); });
 
 function wait(text, extra = '') { ui.innerHTML = me() + `<h2>${esc(text)}</h2>` + extra; }
 
 // Left/right arrows for each part, live preview on top and on the TV
 function customize() {
-  const rows = [['d', 'Drink'], ['f', 'Face'], ['h', 'Hat'], ['c', 'Hat color']];
+  const rows = [['d', 'Drink'], ['f', 'Face'], ['h', 'Hat'], ['c', 'Hat color'], ['a', 'Extra'], ['g', 'Garnish']];
   ui.innerHTML = `<h2>Make your drink</h2><div id="pv"></div>` +
     rows.map(([k, label]) => `<div class="opt"><button data-k="${k}" data-step="-1">◀</button>
       <div><small>${label}</small><span id="v-${k}"></span></div><button data-k="${k}" data-step="1">▶</button></div>`).join('') +
     `<button class="ghost" id="rand">Surprise me</button><button id="done">Looks good</button>`;
   const draw = () => {
-    document.getElementById('pv').innerHTML = me(150);
+    document.getElementById('pv').innerHTML = me(120);
     rows.forEach(([k]) => document.getElementById('v-' + k).textContent = Avatar.PARTS[k][avatar[k]].name);
   };
   ui.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
@@ -175,6 +191,23 @@ function pad({ hold, boost, label = 'BOOST' }) {
   }, 100);
 }
 
+// One big button that reports press and release, for charging and pouring
+function holdPad({ label, color }) {
+  ui.innerHTML = `<button class="big" id="b" ${color ? `style="background:${esc(color)}"` : ''}>${esc(label)}</button>`;
+  const b = document.getElementById('b');
+  let down = false;
+  b.onpointerdown = e => {
+    try { b.setPointerCapture(e.pointerId); } catch (err) {}
+    down = true; b.classList.add('on'); buzz(10);
+    socket.emit('input', { down: true });
+  };
+  b.onpointerup = b.onpointercancel = () => {
+    if (!down) return;
+    down = false; b.classList.remove('on');
+    socket.emit('input', { up: true });
+  };
+}
+
 // Number picker: +/- buttons, then lock in
 function counter({ title, max }) {
   let n = 0;
@@ -188,19 +221,27 @@ function counter({ title, max }) {
 }
 
 socket.on('layout', ({ layout, data }) => {
-  if (layout === 'stats') { stats = data; return header(); }
+  if (layout === 'stats') {
+    const more = data.sips > stats.sips;
+    stats = data; header();
+    // Taking a sip: buzz and flash the header
+    if (more) { buzz(150); const bar = document.getElementById('bar'); bar.classList.remove('ping'); void bar.offsetWidth; bar.classList.add('ping'); }
+    return;
+  }
+  if (data && data.buzz) buzz(data.buzz);
   got = true;
   clearInterval(tick);
   if (layout === 'pad') pad(data);
   if (layout === 'count') counter(data);
-  if (layout === 'intro') ui.innerHTML = me(110) + `<div class="kicker">Up next</div><h2>${esc(data.name)}</h2><p class="how">${esc(data.how)}</p><p>Get ready...</p>`;
+  if (layout === 'hold') holdPad(data);
+  if (layout === 'intro') ui.innerHTML = me(110) + `<div class="kicker">Up next</div><h2>${esc(data.name)}</h2>${data.badge ? `<div class="badge">${esc(data.badge)}</div>` : ''}<p class="how">${esc(data.how)}</p><p>Get ready...</p>`;
   if (layout === 'mash') mashPad(data);
   if (layout === 'stopwatch') stopPad(data);
   if (layout === 'customize') customize();
   if (layout === 'wait') wait(data.text);
   if (layout === 'button') {
     ui.innerHTML = `<button class="big" id="b" ${data.color ? `style="background:${esc(data.color)}"` : ''}>${esc(data.label)}</button>`;
-    document.getElementById('b').onpointerdown = () => socket.emit('input', { tap: true });
+    document.getElementById('b').onpointerdown = () => { socket.emit('input', { tap: true }); buzz(8); };
   }
   if (layout === 'pick') {
     ui.innerHTML = `<h2>${esc(data.title)}</h2>` + data.options.map(o =>

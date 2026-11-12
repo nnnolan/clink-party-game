@@ -4,14 +4,20 @@
 <title>Clink!</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; box-sizing: border-box; background: #1a1033; color: #fff3d6; font: 20px system-ui, sans-serif; text-align: center; }
-h1 { font: 40px 'Press Start 2P', monospace; color: #ffb627; }
-a { display: block; width: 260px; padding: 18px; border-radius: 12px; background: #ff4f8b; color: #fff; text-decoration: none; }
-a.ghost { background: #2b1b5a; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; box-sizing: border-box; color: #fff3d6; font: 20px system-ui, sans-serif; text-align: center;
+  background: radial-gradient(900px 600px at 10% -10%, #47207e 0%, transparent 60%), radial-gradient(900px 600px at 105% 110%, #6a1c5e 0%, transparent 55%), #1a1033; }
+h1 { font: 48px 'Press Start 2P', monospace; color: #ffb627; margin: 0; text-shadow: 4px 4px 0 #a8326a, 0 0 30px rgba(255,182,39,.45); }
+p { margin: 0; opacity: .75; }
+a { display: block; width: 280px; padding: 18px; border-radius: 14px; background: #ff4f8b; color: #fff; text-decoration: none; box-shadow: 0 6px 0 #b8306a; }
+a.ghost { background: #2b1b5a; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
 #crew { display: flex; gap: 4px; }
+#crew svg { animation: hop .5s ease-in-out infinite alternate; }
+#crew svg:nth-child(2) { animation-delay: .12s; } #crew svg:nth-child(3) { animation-delay: .24s; } #crew svg:nth-child(4) { animation-delay: .36s; }
+@keyframes hop { to { transform: translateY(-12px); } }
 </style>
 <h1>Clink!</h1>
 <div id="crew"></div>
+<p>23 party games for the pregame</p>
 <a href="/play.html">Join on your phone</a>
 <a class="ghost" href="/host.html">Host on the big screen</a>
 <script src="/avatar.js"></script>
