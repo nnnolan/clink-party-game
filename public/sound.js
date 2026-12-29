@@ -2,8 +2,8 @@
 // Sfx.play(name) for one-shots, Sfx.music('lobby' | 'game' | 'podium' | null) for the backing loop.
 (() => {
 let ac, master, sfxBus, musicBus, noiseBuf;
+// Sound is on every time the page loads; M mutes it for this visit only
 let muted = false;
-try { muted = localStorage.clinkMute === '1'; } catch (e) {}
 const lastPlayed = {};
 const listeners = [];
 const changed = () => listeners.forEach(f => f());
@@ -13,6 +13,8 @@ function init() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
+  // Keep the sound label right whenever the browser starts or stops the audio
+  ac.onstatechange = changed;
   master = ac.createGain();
   master.gain.value = muted ? 0 : 1;
   const comp = ac.createDynamicsCompressor();
@@ -29,6 +31,9 @@ function unlock() {
   if (ac && ac.state !== 'running') ac.resume().then(changed);
 }
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, unlock));
+// Try to start right away. Browsers that allow it play sound with no click; the rest wait for the first click or key.
+try { localStorage.removeItem('clinkMute'); } catch (e) {}
+setTimeout(unlock, 0);
 const ready = () => !!ac && ac.state === 'running';
 
 function env(g, t, vol, dur, attack = .005) {
@@ -65,6 +70,9 @@ const run = (notes, step, o) => notes.forEach((m, i) => tone({ f: hz(m), at: i *
 
 const KIT = {
   tick: () => tone({ f: 880, dur: .07, vol: .16 }),
+  // A wind-up bomb clock: a woody click with a ring, tick high, tock low
+  bombTick: () => { noise({ f: 3200, q: 4, dur: .03, vol: .35 }); tone({ f: 1250, type: 'triangle', dur: .05, vol: .12 }); },
+  bombTock: () => { noise({ f: 1700, q: 4, dur: .04, vol: .35 }); tone({ f: 820, type: 'triangle', dur: .06, vol: .12 }); },
   go: () => { tone({ f: 1320, dur: .3, vol: .2 }); tone({ f: 1760, dur: .3, vol: .12 }); },
   tap: () => tone({ f: 420, to: 300, type: 'triangle', dur: .05, vol: .2 }),
   jump: () => tone({ f: 300, to: 720, dur: .12, vol: .1 }),
@@ -177,7 +185,6 @@ function music(name) {
 }
 function toggleMute() {
   muted = !muted;
-  try { localStorage.clinkMute = muted ? '1' : '0'; } catch (e) {}
   if (master) master.gain.value = muted ? 0 : 1;
   changed();
 }

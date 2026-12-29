@@ -156,11 +156,13 @@ function knockOut(g, p) {
   else if (alive.length === 1 && g.ps.length > 1) wrapUp(g, alive[0].id, 'last one standing');
 }
 
-// ---- Bar Hop: auto-scrolling platforms, tap to jump, last one standing ----
+// ---- Bar Hop: auto-scrolling platforms, tap to jump, last one standing. Flying bottles come in low and high. ----
 function barHop() {
-  const GRAV = 3400, JUMP = 1260, MAX_S = 60;
+  const GRAV = 3400, JUMP = 1260, MAX_S = 60, FLY_V = 260, FLY_FROM = 6, LANE_X = 340;
   const g = { done: false, out: [] };
-  let scroll = 0, speed = 360;
+  let scroll = 0, speed = 360, nextFly = FLY_FROM;
+  // Flyers move in world space: wx drifts left on top of the scrolling. low: jump over it. high: stay down.
+  const flyers = g.flyers = [];
   g.scroll = () => scroll;
   const plats = g.plats = [{ x: -200, w: 1800, y: 680 }];
   g.ps = ids().map((id, i) => ({ id, x: 340 + i * 30, y: 680, vy: 0, ground: 0, buf: -9, dead: false }));
@@ -175,9 +177,19 @@ function barHop() {
     }
     while (plats[0].x + plats[0].w < scroll - 300) plats.shift();
   }
+  function spawnFlyer(t) {
+    const low = Math.random() < .55, sx = W + 120;
+    // Set its height off the platform it will meet you on
+    const arrive = (sx - LANE_X) / (speed + FLY_V), meetX = scroll + speed * arrive + LANE_X;
+    const under = plats.find(q => meetX >= q.x && meetX <= q.x + q.w) || [...plats].reverse().find(q => q.x <= meetX) || plats[0];
+    flyers.push({ wx: scroll + sx, y: under.y - (low ? 48 : 175), low, t0: t });
+    Sfx.play('flap');
+    // More often as the night goes on
+    nextFly = t + rand(2.2, 4.5) * Math.max(.5, 1 - t / 60);
+  }
   g.start = () => {
     sendAll('button', { label: 'JUMP' });
-    arena(g, 'Bar Hop', 'Tap to jump. Fall in a gap or hit a wall and you are out.');
+    arena(g, 'Bar Hop', 'Tap to jump. Fall in a gap, hit a wall or a flying bottle and you are out.');
     g.cap = setTimeout(() => wrapUp(g, pick(g.ps.filter(p => !p.dead)).id, 'survived the whole run'), COUNTDOWN + MAX_S * 1000);
   };
   g.input = (id, d) => {
@@ -189,6 +201,9 @@ function barHop() {
     speed = Math.min(1150, 340 * Math.pow(1.03, t));
     scroll += speed * dt;
     extend();
+    if (t > nextFly) spawnFlyer(t);
+    for (const f of flyers) f.wx -= FLY_V * dt;
+    while (flyers.length && flyers[0].wx < scroll - 200) flyers.shift();
     for (const p of g.ps) {
       if (p.dead) { p.vy += GRAV * dt; p.y += p.vy * dt; continue; }
       // Small jump buffer and coyote time so wifi lag doesn't eat jumps
@@ -204,6 +219,10 @@ function barHop() {
         else { p.vy = -400; knockOut(g, p); }
       }
       if (p.y > H + 120 && !p.dead) knockOut(g, p);
+      // Your character stands about 100 tall above its feet
+      if (!p.dead) for (const f of flyers) if (!f.hit && Math.abs(f.wx - scroll - p.x) < 56 && f.y > p.y - 112 && f.y < p.y + 14) {
+        f.hit = true; p.vy = -600; knockOut(g, p); break;
+      }
     }
   };
   g.draw = ctx => {
@@ -222,6 +241,24 @@ function barHop() {
       ctx.shadowColor = '#ffb627'; ctx.shadowBlur = 18;
       ctx.fillRect(q.x - scroll, q.y, q.w, 12);
       ctx.shadowBlur = 0;
+    }
+    // Flying bottles, flapping
+    for (const f of flyers) {
+      const x = f.wx - scroll, flap = Math.sin((g.t - f.t0) * 18);
+      ctx.save(); ctx.translate(x, f.y + Math.sin((g.t - f.t0) * 5) * 6);
+      // Neck first: it flies to the left
+      ctx.scale(-1.6, 1.6);
+      ctx.shadowColor = '#fff3d6'; ctx.shadowBlur = 14;
+      ctx.fillStyle = '#fff3d6';
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(4, s * flap * 40 - 20, 20, s * flap * 34 - 10); ctx.lineTo(14, 0); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = f.low ? '#3a9a5a' : '#a0522d';
+      ctx.beginPath(); ctx.roundRect(-34, -13, 50, 26, 10); ctx.fill();
+      ctx.fillRect(14, -6, 22, 12);
+      ctx.fillStyle = '#ffb627'; ctx.fillRect(32, -7, 8, 14);
+      ctx.fillStyle = '#fff3d6'; ctx.fillRect(-24, -7, 22, 14);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#1a1033'; ctx.beginPath(); ctx.arc(6, -4, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     g.ps.forEach((p, i) => {
       // Stretch when rising or falling, like a cartoon

@@ -16,7 +16,7 @@ npm start
 ```
 
 1. Open **http://localhost:3000/host.html** on the computer connected to your TV.
-2. Click the TV page once so it can play sound.
+2. Sound is on by default. Most browsers need one click on the TV page before they play it.
 3. Everyone scans the QR code, or goes to `/play.html` and types the 4-letter room code.
 4. Each player builds a drink character, then the host presses **Start**.
 
@@ -52,13 +52,13 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Quick Draw** | Wait for DRAW!, then tap first. Tap too early and you're out. |
 | **Mash** | Tap as fast as you can for 5 seconds. |
 | **Stopwatch** | Stop the clock as close to 10.00 as you dare. Go over and you bust. |
-| **Bar Hop** | Tap to jump the gaps. Last one standing wins. |
+| **Bar Hop** | Tap to jump the gaps and dodge flying bottles. It keeps speeding up. Last one standing wins. |
 | **Fizz Flap** | Tap to flap through the pipes. Last one standing wins. |
 | **Chop Shop** | Chop the side of the log with the glowing ring. The wrong side stuns you. |
 | **Rocket Racers** | Steer, hit BOOST, and be first to finish 3 laps. |
 | **Sumo Coasters** | SHOVE everyone off a table that keeps shrinking. |
 | **Stack Attack** | Drop plates from a swinging tray. Real physics, so wobbly towers fall. |
-| **Hot Seat** | Pass the bomb before it blows. Nobody knows when it will. |
+| **Hot Seat** | Pass the bomb before it blows. It goes off somewhere between 15 and 30 seconds. |
 | **Head Count** | Count the drinks we ask for as the crowd marches past. |
 | **Long Shot Derby** | Bet on a horse, then mash CHEER. Long odds let you hand out more sips. |
 | **Conga Line** | Steer your growing line, and don't hit anyone or the wall. |
@@ -72,6 +72,20 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Darts** | Two taps per dart: one locks side to side, one locks up and down. |
 | **King of the Keg** | Climb the crates and hold the keg alone for 8 seconds. |
 | **Tug of War** | Teams mash PULL. Only comes up when there's an even number of players. |
+| **Shot Ski** | Ski down one shared slope for 30 seconds. Hold TRICK in the air to spin, and let go before you land. |
+
+### Casino games
+
+| Game | What you do |
+|---|---|
+| **Spin City** | Roulette. Start with 20 chips and bet on red, black or green with +1, +5 and +10 over three spins. Green pays 17 to 1. |
+| **Champagne Pop** | Hold to stay in as the payout climbs, and let go to cash out before the cork pops. Three bottles. |
+| **All In** | One hand of Texas Hold'em. Your cards are on your phone. Check or go all in, then stay or fold. |
+| **The House** | Blackjack, one against everyone (see below). |
+
+### One against everyone
+
+In **The House**, the player in the lead (fewest sips) becomes the House and everyone else plays blackjack against them. Players hit, stand or double on their phones. Then the House sees every total and chooses when to stop. After three hands, each player who beat the House makes the House sip (at most 4), and each player the House beat takes a sip. A blackjack lets you hand out 2.
 
 ### Wild cards
 
@@ -92,7 +106,7 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 |---|---|
 | `P` | Pause after this round |
 | `S` | Skip the current game |
-| `M` | Mute or unmute |
+| `M` | Mute or unmute (sound starts on every time the page loads) |
 
 Click a player in the lobby twice to remove them.
 
@@ -109,6 +123,7 @@ public/
   host.html        The TV: lobby, rounds, scoring, wild cards, podium
   play.html        The phone controller
   arcade*.js       The minigames, drawn on canvas
+  casino.js        The casino games and their playing cards
   avatar.js        Drink characters
   sound.js         Synthesized sound effects and music
   recap.js         Shareable end-of-night recap card

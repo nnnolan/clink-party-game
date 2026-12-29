@@ -56,6 +56,21 @@ button.boost { min-height: 18vh; font-size: 32px; font-weight: 800; border-radiu
 .count.two { grid-template-columns: 1fr 1fr; }
 .count b { font-size: 80px; }
 .count button { font-size: 40px; padding: 22px 0; background: #2b1b5a; }
+/* Casino games: playing cards and choice buttons */
+.hand { display: flex; justify-content: center; gap: 10px; }
+.hand.board { gap: 6px; }
+.card { width: 78px; height: 110px; border-radius: 10px; background: #fffaf0; color: #1a1033; font: 800 30px system-ui, sans-serif; font-style: normal; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 5px 0 rgba(0,0,0,.3); animation: deal .3s both; }
+.card span { font-size: 36px; line-height: 1; }
+.card.red { color: #e0304e; }
+.card.back { background: repeating-linear-gradient(45deg, #ff4f8b 0 8px, #e23d77 8px 16px); border: 4px solid #fffaf0; }
+.board .card { width: 52px; height: 74px; font-size: 20px; border-radius: 8px; }
+.board .card span { font-size: 24px; }
+@keyframes deal { from { opacity: 0; transform: translateY(-30px) rotate(-8deg); } }
+.note { white-space: pre-line; font-size: 20px; line-height: 1.45; margin: 0; }
+.btns { display: grid; gap: 10px; }
+.btns button { padding: 22px 6px; font-size: 24px; font-weight: 800; }
+.btns button.sel { outline: 5px solid #fff3d6; outline-offset: -5px; transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+.btns button.dim { opacity: .45; }
 </style>
 <div id="bar" hidden></div>
 <div id="menu" hidden></div>
@@ -222,7 +237,8 @@ function stopPad({ count, limit }) {
 }
 
 // Left/right controller. hold: also report releases (steering). boost: extra button with a cooldown in ms, named by label.
-function pad({ hold, boost, label = 'BOOST' }) {
+// boostHold: the extra button reports its release too (holding TRICK to spin), with no cooldown.
+function pad({ hold, boost, label = 'BOOST', boostHold }) {
   ui.innerHTML = `<div class="pad ${boost ? 'boost' : ''}"><button data-s="L">◀</button><button data-s="R">▶</button></div>` +
     (boost ? `<button class="boost" id="boost">${esc(label)}</button>` : '');
   ui.querySelectorAll('[data-s]').forEach(b => {
@@ -231,6 +247,11 @@ function pad({ hold, boost, label = 'BOOST' }) {
   });
   if (!boost) return;
   const bb = document.getElementById('boost');
+  if (boostHold) {
+    bb.onpointerdown = e => { try { bb.setPointerCapture(e.pointerId); } catch (err) {} bb.classList.add('on'); buzz(10); socket.emit('input', { boost: true }); };
+    bb.onpointerup = bb.onpointercancel = () => { bb.classList.remove('on'); socket.emit('input', { boostUp: true }); };
+    return;
+  }
   let ready = 0;
   bb.onpointerdown = () => {
     if (performance.now() < ready) return;
@@ -273,6 +294,19 @@ function counter({ title, max }) {
   document.getElementById('lock').onclick = () => { socket.emit('input', { count: n }); wait(`Locked in ${n}`); };
 }
 
+// Casino games: your private cards, the shared cards, a note, and rows of buttons.
+// The TV sends this again after every tap, so the phone always shows what the TV knows.
+const cardHtml = c => c.hidden ? '<i class="card back"></i>' : `<i class="card ${'♥♦'.includes(c.s) ? 'red' : ''}">${esc(c.r)}<span>${esc(c.s)}</span></i>`;
+function table({ title, cards, board, note, rows }) {
+  ui.innerHTML = (title ? `<div class="kicker">${esc(title)}</div>` : '') +
+    (board && board.length ? `<div class="hand board">${board.map(cardHtml).join('')}</div>` : '') +
+    (cards ? `<div class="hand">${cards.map(cardHtml).join('')}</div>` : '') +
+    (note ? `<p class="note">${esc(note)}</p>` : '') +
+    (rows || []).map(r => `<div class="btns" style="grid-template-columns:repeat(${r.length}, 1fr)">` + r.map(b =>
+      `<button data-act="${esc(b.act)}" class="${b.sel ? 'sel' : ''} ${b.dim ? 'dim' : ''}" ${b.color ? `style="background:${esc(b.color)}; color:${esc(b.ink || '#fff')}"` : ''} ${b.off ? 'disabled' : ''}>${esc(b.label)}</button>`).join('') + '</div>').join('');
+  ui.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { socket.emit('input', { act: b.dataset.act }); buzz(8); });
+}
+
 socket.on('layout', ({ layout, data }) => {
   if (layout === 'stats') {
     const more = data.sips > stats.sips;
@@ -292,6 +326,7 @@ socket.on('layout', ({ layout, data }) => {
   clearInterval(tick);
   if (layout === 'pad') pad(data);
   if (layout === 'count') counter(data);
+  if (layout === 'table') table(data);
   if (layout === 'hold') holdPad(data);
   if (layout === 'intro') ui.innerHTML = me(110) + `<div class="kicker">Up next</div><h2>${esc(data.name)}</h2>${data.badge ? `<div class="badge">${esc(data.badge)}</div>` : ''}<p class="how">${esc(data.how)}</p><p>Get ready...</p>`;
   if (layout === 'mash') mashPad(data);

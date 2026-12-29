@@ -1,7 +1,8 @@
 // More canvas minigames. Uses the helpers in arcade.js (arena, wrapUp, knockOut, bump, drawGuy, drawAv, label, PAL...)
 
-// ---- Hot Seat: pass the bomb before it blows. Hidden fuse, last one standing. ----
+// ---- Hot Seat: pass the bomb before it blows. Hidden fuse of 15-30 seconds, last one standing. ----
 function hotSeat() {
+  const FUSE_MIN = 15, FUSE_MAX = 30;
   const g = { done: false, out: [] };
   g.ps = ids().map((id, i) => ({ id, i, dead: false }));
   let holder = null, fuse = 0, fly = null, boom = null;
@@ -16,13 +17,13 @@ function hotSeat() {
     send(p.id, 'button', { label: 'PASS!', color: '#ff5a4f', buzz: 200 });
   }
   function newFuse() {
-    fuse = g.t + rand(3, 9);
+    fuse = g.t + rand(FUSE_MIN, FUSE_MAX);
     giveTo(pick(g.ps.filter(p => !p.dead)));
   }
 
   g.start = () => {
     sendAll('wait', { text: 'If the bomb lands on you, PASS it. Fast.' });
-    arena(g, 'Hot Seat', 'Got the bomb? Tap PASS to throw it to someone random. Nobody knows when it blows.');
+    arena(g, 'Hot Seat', `Got the bomb? Tap PASS to throw it to someone random. It blows somewhere between ${FUSE_MIN} and ${FUSE_MAX} seconds.`);
   };
   g.input = (id, d) => {
     if (!d.tap || g.done || boom || !holder || holder.id !== id) return;
@@ -34,8 +35,9 @@ function hotSeat() {
       return;
     }
     if (!holder) return newFuse();
-    // The fuse ticks, but never tells you how long is left
-    if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) Sfx.play('tick');
+    // The clock ticks at a steady pace, so it never tells you how long is left
+    const beat = Math.floor(t * 2.5);
+    if (beat !== Math.floor((t - dt) * 2.5)) Sfx.play(beat % 2 ? 'bombTock' : 'bombTick');
     if (t >= fuse) {
       boom = { t, p: holder };
       const p = holder;
