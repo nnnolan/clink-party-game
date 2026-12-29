@@ -32,6 +32,18 @@ svg.tipsy3 { animation: tipsy3 .8s ease-in-out infinite alternate; transform-ori
 #bar.ping { animation: ping .8s; }
 #bar svg { flex: none; }
 #bar span { margin-left: auto; opacity: .8; }
+#gear { flex: none; padding: 4px 10px; font-size: 20px; line-height: 1; background: #ffb627; color: #1a1033; border-radius: 10px; box-shadow: none; }
+#menu { position: fixed; inset: 44px 0 0; z-index: 3; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #1a1033; }
+#menu[hidden] { display: none; }
+#menu h2 { margin: 0; }
+#menu small { opacity: .7; font-size: 14px; text-transform: uppercase; letter-spacing: .1em; margin-top: 8px; }
+#menu .seg, #menu .grid { display: grid; gap: 8px; }
+#menu .seg { grid-template-columns: repeat(3, 1fr); }
+#menu .grid { grid-template-columns: 1fr 1fr; }
+#menu .seg button, #menu .grid button { padding: 12px 6px; font-size: 16px; background: #2b1b5a; color: #fff3d6; }
+#menu .grid button { opacity: .5; text-decoration: line-through; }
+#menu button.sel { background: #ffb627; color: #1a1033; opacity: 1; text-decoration: none; }
+#menu button.arm { background: #ff5a4f; opacity: 1; text-decoration: none; }
 body.in { padding-top: 60px; }
 .pad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pad button { min-height: 70vh; font-size: 64px; background: #ffb627; color: #1a1033; border-radius: 28px; }
@@ -46,6 +58,7 @@ button.boost { min-height: 18vh; font-size: 32px; font-weight: 800; border-radiu
 .count button { font-size: 40px; padding: 22px 0; background: #2b1b5a; }
 </style>
 <div id="bar" hidden></div>
+<div id="menu" hidden></div>
 <div id="ui"></div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/avatar.js"></script>
@@ -69,8 +82,48 @@ function header() {
   const bar = document.getElementById('bar');
   bar.hidden = !joined;
   document.body.classList.toggle('in', joined);
-  bar.innerHTML = `${Avatar.svg(avatar, 24, lvl())}<b>${esc(store.pgName || '')}</b><span>${stats.sips} sips · ${stats.given} given</span>`;
+  bar.innerHTML = `${Avatar.svg(avatar, 24, lvl())}<b>${esc(store.pgName || '')}</b><span>${stats.sips} sips · ${stats.given} given</span>${vip ? '<button id="gear">⚙</button>' : ''}`;
 }
+
+// ---- Host controls: the first player in the room gets a ⚙ that runs the TV (start, pause, skip, remove) ----
+// vip: the TV's current state, or null when this phone isn't the host. arm: the player a first Remove tap landed on.
+let vip = null, arm = null;
+const menuEl = document.getElementById('menu');
+const cmd = (c, close) => { socket.emit('input', { host: c }); buzz(8); if (close) menuEl.hidden = true; };
+function menu() {
+  if (!vip) { menuEl.hidden = true; return; }
+  if (menuEl.hidden) return;
+  const v = vip, btn = (act, label, cls = '', dis = false) => `<button data-act="${act}" class="${cls}" ${dis ? 'disabled' : ''}>${label}</button>`;
+  let h = '<h2>Host controls</h2>';
+  if (v.phase === 'lobby') {
+    h += btn('start', 'Start the night', '', !v.canStart) + (v.canStart ? '' : '<small>Needs 2 players and at least one game</small>') +
+      '<small>How long</small><div class="seg">' + v.nights.map(([name, n]) => `<button data-night="${n}" class="${n === v.night ? 'sel' : ''}">${esc(name)} · ${n}</button>`).join('') + '</div>' +
+      (v.players.length ? '<small>Remove a player (tap twice)</small><div class="grid">' + v.players.map(p =>
+        `<button data-kick="${esc(p.id)}" class="${arm === p.id ? 'arm' : 'sel'}">${arm === p.id ? 'Remove?' : esc(p.name)}</button>`).join('') + '</div>' : '') +
+      `<small>Tonight's games</small><div class="grid">` + v.games.map(g => `<button data-game="${esc(g.name)}" class="${g.on ? 'sel' : ''}">${esc(g.name)}</button>`).join('') + '</div>';
+  } else if (v.phase === 'night') {
+    h += btn('pause', !v.paused ? 'Pause after this round' : v.held ? 'Carry on' : 'Cancel the pause') +
+      btn('skip', 'Skip this game', 'ghost', !v.canSkip);
+  } else h += btn('new', 'New game');
+  h += btn('mute', v.sound ? (v.muted ? 'Turn TV sound on' : 'Turn TV sound off') : 'TV sound: click the TV once first', 'ghost', !v.sound) + btn('close', 'Close', 'ghost');
+  const top = menuEl.scrollTop;
+  menuEl.innerHTML = h;
+  menuEl.scrollTop = top;
+}
+menuEl.onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.act === 'close') menuEl.hidden = true;
+  else if (d.act) cmd(d.act, d.act === 'start' || d.act === 'skip' || d.act === 'new');
+  else if (d.night) cmd({ night: Number(d.night) });
+  else if (d.game) cmd({ game: d.game });
+  else if (d.kick) {
+    if (arm === d.kick) { arm = null; cmd({ kick: d.kick }); }
+    else { arm = d.kick; setTimeout(() => { if (arm === d.kick) { arm = null; menu(); } }, 3000); menu(); }
+  }
+};
+document.getElementById('bar').onclick = e => { if (e.target.id === 'gear') { menuEl.hidden = !menuEl.hidden; arm = null; menu(); } };
 
 function form(err = '') {
   ui.innerHTML = `<h1>Clink!</h1>
@@ -95,8 +148,8 @@ function join() {
   });
 }
 socket.on('connect', () => { if (joined) join(); });
-socket.on('kicked', () => { joined = false; stats = { sips: 0, given: 0 }; header(); form('The host removed you from the room.'); });
-socket.on('host:left', () => { joined = false; stats = { sips: 0, given: 0 }; header(); form('The host left. Enter a new room code.'); });
+socket.on('kicked', () => { vip = null; menu(); joined = false; stats = { sips: 0, given: 0 }; header(); form('The host removed you from the room.'); });
+socket.on('host:left', () => { vip = null; menu(); joined = false; stats = { sips: 0, given: 0 }; header(); form('The host left. Enter a new room code.'); });
 
 function wait(text, extra = '') { ui.innerHTML = me() + `<h2>${esc(text)}</h2>` + extra; }
 
@@ -226,6 +279,12 @@ socket.on('layout', ({ layout, data }) => {
     stats = data; header();
     // Taking a sip: buzz and flash the header
     if (more) { buzz(150); const bar = document.getElementById('bar'); bar.classList.remove('ping'); void bar.offsetWidth; bar.classList.add('ping'); }
+    return;
+  }
+  if (layout === 'vip') {
+    const first = !vip && data;
+    vip = data; header(); menu();
+    if (first) buzz([40, 40, 40]);
     return;
   }
   if (data && data.buzz) buzz(data.buzz);
