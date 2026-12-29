@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clink!</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root { --bg: #1a1033; --panel: #2b1b5a; --cream: #fff3d6; --gold: #ffb627; --pink: #ff4f8b; --mint: #5ee6b8; --red: #ff5a4f; }
@@ -417,6 +418,7 @@ function setNight(n) {
 // Every minigame, with its how-to card. controls: a key of MOCKS (draws the phone mockup).
 // allow(playerCount): optional, leaves the game out of the deck when it can't be played fairly.
 // mostLikely() is out of rotation for now; add it back with controls: 'vote'.
+// hotSeat() (arcade2.js) is out of rotation for now; add it back with controls: 'pass'.
 const GAMES = [
   { name: 'Quick Draw', how: 'Wait for DRAW!, then tap first. Tap too early and you are out.', controls: 'tap', make: () => quickDraw() },
   { name: 'Mash', how: 'Tap as fast as you can for 5 seconds. Most taps wins.', controls: 'tap', make: () => mash() },
@@ -427,7 +429,6 @@ const GAMES = [
   { name: 'Rocket Racers', how: 'Hold left or right to steer, hit BOOST to zoom. First to finish 3 laps wins.', controls: 'steer', make: () => rocketRacers() },
   { name: 'Sumo Coasters', how: 'Hold left or right to turn, hit SHOVE to charge. Knock everyone off the table. It shrinks!', controls: 'shove', make: () => sumoCoasters() },
   { name: 'Stack Attack', how: 'Tap to drop a plate from the swinging tray. Real physics: a wobbly tower will come crashing down. Tallest tower wins.', controls: 'tap', make: () => stackAttack() },
-  { name: 'Hot Seat', how: 'A bomb gets passed around. If it lands on you, tap PASS to throw it to someone random. It explodes somewhere between 15 and 30 seconds, and nobody knows when!', controls: 'pass', make: () => hotSeat() },
   { name: 'Head Count', how: 'A crowd of drinks marches past. Count the ones we ask for, then lock in your number. Closest wins.', controls: 'count', make: () => headCount() },
   { name: 'Long Shot Derby', how: 'Bet on a horse, then mash CHEER to push it home. Long odds let you hand out more sips!', controls: 'bet', make: () => longShot() },
   { name: 'Conga Line', how: 'Hold left or right to steer. Your line grows behind you. Hit any line or the wall and you are out.', controls: 'lr', make: () => congaLine() },

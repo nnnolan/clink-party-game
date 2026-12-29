@@ -58,7 +58,6 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Rocket Racers** | Steer, hit BOOST, and be first to finish 3 laps. |
 | **Sumo Coasters** | SHOVE everyone off a table that keeps shrinking. |
 | **Stack Attack** | Drop plates from a swinging tray. Real physics, so wobbly towers fall. |
-| **Hot Seat** | Pass the bomb before it blows. It goes off somewhere between 15 and 30 seconds. |
 | **Head Count** | Count the drinks we ask for as the crowd marches past. |
 | **Long Shot Derby** | Bet on a horse, then mash CHEER. Long odds let you hand out more sips. |
 | **Conga Line** | Steer your growing line, and don't hit anyone or the wall. |
@@ -128,5 +127,7 @@ public/
   sound.js         Synthesized sound effects and music
   recap.js         Shareable end-of-night recap card
 ```
+
+The tab icon is the 🍻 emoji from [Twemoji](https://github.com/jdecked/twemoji), licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Stack Attack uses [matter-js](https://brm.io/matter-js/) for physics. The server hosts the file itself, so the game doesn't need a CDN.
