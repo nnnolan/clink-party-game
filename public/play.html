@@ -72,6 +72,11 @@ button.boost { min-height: 18vh; font-size: 32px; font-weight: 800; border-radiu
 .btns button { padding: 22px 6px; font-size: 24px; font-weight: 800; }
 .btns button.sel { outline: 5px solid #fff3d6; outline-offset: -5px; transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
 .btns button.dim { opacity: .45; }
+/* Cherry Pick: up and down for each end of the bar */
+.twin { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.twin button { min-height: 32vh; font-size: 56px; background: #ffb627; color: #1a1033; border-radius: 24px; }
+.twin button.dn { background: #ff4f8b; color: #fff; }
+.twin small { font-size: 14px; opacity: .7; text-transform: uppercase; letter-spacing: .1em; }
 </style>
 <div id="bar" hidden></div>
 <div id="menu" hidden></div>
@@ -283,6 +288,20 @@ function holdPad({ label, color }) {
   };
 }
 
+// Two ends, each with hold-to-move up and down. Several fingers can hold at once.
+// A new note keeps the buttons as they are, so a finger already holding doesn't get dropped.
+function twin({ note }) {
+  const old = document.getElementById('twinNote');
+  if (old) { old.textContent = note || ''; return; }
+  ui.innerHTML = `<p id="twinNote" class="note">${esc(note || '')}</p><div class="twin"><small>Left end</small><small>Right end</small>
+    <button data-s="LU">▲</button><button data-s="RU">▲</button><button class="dn" data-s="LD">▼</button><button class="dn" data-s="RD">▼</button></div>`;
+  ui.querySelectorAll('[data-s]').forEach(b => {
+    let down = false;
+    b.onpointerdown = e => { try { b.setPointerCapture(e.pointerId); } catch (err) {} down = true; b.classList.add('on'); buzz(8); socket.emit('input', { press: b.dataset.s }); };
+    b.onpointerup = b.onpointercancel = () => { if (!down) return; down = false; b.classList.remove('on'); socket.emit('input', { release: b.dataset.s }); };
+  });
+}
+
 // Number picker: +/- buttons, then lock in
 function counter({ title, max }) {
   let n = 0;
@@ -326,6 +345,7 @@ socket.on('layout', ({ layout, data }) => {
   got = true;
   clearInterval(tick);
   if (layout === 'pad') pad(data);
+  if (layout === 'twin') twin(data);
   if (layout === 'count') counter(data);
   if (layout === 'table') table(data);
   if (layout === 'hold') holdPad(data);

@@ -38,9 +38,10 @@ To use a different port, run `PORT=8080 npm start`.
 
 - **Pick a length:** Quick (5 rounds), Classic (10) or Marathon (15).
 - **Pick the games:** switch any of them off in the lobby's game picker.
-- **Each round** is a random minigame. The winner hands out sips, and the losers take them.
+- **Each round** is a random minigame. The winner hands out 2 sips (3 when 6 or more are playing), at most 2 to any one person.
+- **Nobody takes more than that in one game,** counting sips handed out and sips taken during play. Wild cards, Long Shot Derby and All In have their own stakes and can go higher.
 - **Every third round** is a wild card that shakes things up.
-- **The last round** is worth double sips.
+- **The last round** is worth double sips, and so is the game after a Double Trouble card. That doubles the limit too.
 - **The podium** at the end crowns the player with the fewest sips and makes a recap card you can share.
 
 As your sips add up, your character starts to blush, tilt their hat and sway.
@@ -72,6 +73,7 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **King of the Keg** | Climb the crates and hold the keg alone for 8 seconds. |
 | **Tug of War** | Teams mash PULL. Only comes up when there's an even number of players. |
 | **Shot Ski** | Ski down one shared slope for 30 seconds. Hold TRICK in the air to spin, and let go before you land. |
+| **Cherry Pick** | Hold ▲ and ▼ to raise and lower each end of a stirrer, and roll a cherry up the board into the glowing hole. Every other hole is a spill. Higher holes score more, and the board is slow on purpose. Most points in 90 seconds wins. |
 
 ### Casino games
 
@@ -84,7 +86,7 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 
 ### One against everyone
 
-In **The House**, the player in the lead (fewest sips) becomes the House and everyone else plays blackjack against them. Players hit, stand or double on their phones. Then the House sees every total and chooses when to stop. After three hands, each player who beat the House makes the House sip (at most 4), and each player the House beat takes a sip. A blackjack lets you hand out 2.
+In **The House**, a random player becomes the House and everyone else plays blackjack against them. Players hit, stand or double on their phones, and their cards stay face up on the TV the whole time. Then the House sees every total and chooses when to stop. After three hands, each player who beat the House makes the House sip (at most 2, or 3 with 6 or more players), and each player the House beat takes a sip. A blackjack lets you hand out 2.
 
 ### Wild cards
 

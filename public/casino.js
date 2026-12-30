@@ -422,7 +422,7 @@ function allIn() {
     }
     g.ps.forEach(p => send(p.id, 'wait', { text: winners.includes(p) ? `You win with ${p.hand.name}!` : p.folded ? 'You folded.' : `${players[w.id].name} wins with ${w.hand.name}.` }));
     const why = !left.length ? `everyone folded, but ${w.hand.name} was the best hand` : left.length === 1 ? `everyone else folded (${w.hand.name})` : `won the showdown with ${w.hand.name}`;
-    setTimeout(() => wrapUp(g, w.id, why, w.move === 'allin' ? 5 : SIPS), 2600);
+    setTimeout(() => wrapUp(g, w.id, why, w.move === 'allin' ? 5 : perWin()), 2600);
   }
   g.start = () => {
     arena(g, 'All In', 'Your two cards are on your phone. Check or go ALL IN, then stay or fold.');
@@ -484,7 +484,7 @@ function allIn() {
 
 // ---- The House: blackjack, one against everyone. The House plays last and sees every total. ----
 function theHouse(house) {
-  const HANDS = 3, PLAY_S = 20, HOUSE_S = 25, SHOW_S = 4.5, MAX_HOUSE_SIPS = 4, BJ_GIVE = 2;
+  const HANDS = 3, PLAY_S = 20, HOUSE_S = 25, SHOW_S = 4.5, BJ_GIVE = 2;
   const g = { done: false, quiet: true, k: -1, stage: 'deal', at: 0 };
   const shoe = newDeck(2);
   const draw = () => { if (shoe.length < 15) shoe.push(...newDeck(2)); return shoe.pop(); };
@@ -580,7 +580,7 @@ function theHouse(house) {
     housePhone();
     // Blackjack: hand out 2 sips to anyone
     g.bjs.forEach(p => {
-      const give = target => { if (p.gave === g.k) return; p.gave = g.k; addSip(target, BJ_GIVE); floatText(p.x, 500, `→ ${players[target].name} +${BJ_GIVE}`, '#ffb627', 28); };
+      const give = target => { if (p.gave === g.k) return; p.gave = g.k; const n = addSip(target, BJ_GIVE); floatText(p.x, 500, `→ ${players[target].name} +${n}`, '#ffb627', 28); };
       p.giveTo = give;
       send(p.id, 'pick', { title: `Blackjack! Give ${BJ_GIVE} sips`, options: others(p.id), single: true, buzz: [60, 40, 60] });
       setTimeout(() => { if (game === g && p.gave !== g.k) give(pick(others(p.id)).id); }, (SHOW_S - .5) * 1000);
@@ -591,7 +591,7 @@ function theHouse(house) {
     g.stage = 'end';
     let houseSips = 0, beat = 0, lost = 0;
     g.ps.forEach(p => {
-      if (p.net > 0) { beat++; if (houseSips < MAX_HOUSE_SIPS * mult) { houseSips += mult; } }
+      if (p.net > 0) { beat++; if (houseSips < perWin() * mult) { houseSips += mult; } }
       else if (p.net < 0) { lost++; addSip(p.id, mult); }
     });
     if (houseSips) addSip(house, houseSips);
@@ -656,10 +656,10 @@ function theHouse(house) {
     label(ctx, msg, W / 2, 330, 40, g.stage === 'show' ? '#ffd84d' : '#fffaf0');
     if ((g.stage === 'play' || g.stage === 'house') && t > 0) label(ctx, Math.max(0, Math.ceil((g.stage === 'play' ? PLAY_S : HOUSE_S) - (t - g.at))), W - 200, 120, 34, '#fffaf0');
     for (const p of g.ps) {
-      // Players' cards stay face down until the House plays, so only the count shows
-      const n = p.cards.length, open = shown || p.state === 'bust';
-      p.cards.forEach((c, k) => drawCard(ctx, c, p.x + (k - (n - 1) / 2) * 34, 560, 64, open, t));
-      if (open && n) label(ctx, p.state === 'bust' ? 'BUST' : val(p.cards), p.x, 470, 30, p.state === 'bust' ? '#ff5a4f' : '#fffaf0');
+      // Players' cards are face up on the TV the whole time, so the room can follow every hand
+      const n = p.cards.length;
+      p.cards.forEach((c, k) => drawCard(ctx, c, p.x + (k - (n - 1) / 2) * 34, 560, 64, true, t));
+      if (n) label(ctx, p.state === 'bust' ? 'BUST' : val(p.cards), p.x, 470, 30, p.state === 'bust' ? '#ff5a4f' : '#fffaf0');
       if (g.stage === 'show' && p.last != null) {
         const o = p.last;
         label(ctx, o > 0 ? (natural(p.cards) ? 'BLACKJACK!' : 'WIN') : o < 0 ? 'LOSE' : 'PUSH', p.x, 440, 26, o > 0 ? '#ffd84d' : o < 0 ? '#ff5a4f' : '#fffaf0');
