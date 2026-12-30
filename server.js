@@ -3,7 +3,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 const app = express();
-app.use(express.static('public'));
+// /host and /play work as well as /host.html and /play.html, from whatever folder the server is started in
+app.use(express.static(require('path').join(__dirname, 'public'), { extensions: ['html'] }));
 // Physics library for Stack Attack, served locally so the game doesn't depend on a CDN
 app.use('/vendor', express.static(require('path').dirname(require.resolve('matter-js'))));
 const server = http.createServer(app);

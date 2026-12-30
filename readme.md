@@ -27,10 +27,10 @@ Phones need to be on the same wifi as the computer. If they can't reach it, use 
 To get a public link that works on any network, run a [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) in a second terminal:
 
 ```bash
-cloudflared tunnel --url http://localhost:3000
+cloudflared tunnel --protocol http2 --url http://localhost:3000
 ```
 
-Open the `https://….trycloudflare.com` address it prints, add `/host.html` to the end, and the QR code will point phones to the right place.
+Open the `https://….trycloudflare.com` address it prints, add `/host` to the end, and the QR code will point phones to the right place.
 
 To use a different port, run `PORT=8080 npm start`.
 
