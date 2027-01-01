@@ -422,7 +422,7 @@ function allIn() {
     }
     g.ps.forEach(p => send(p.id, 'wait', { text: winners.includes(p) ? `You win with ${p.hand.name}!` : p.folded ? 'You folded.' : `${players[w.id].name} wins with ${w.hand.name}.` }));
     const why = !left.length ? `everyone folded, but ${w.hand.name} was the best hand` : left.length === 1 ? `everyone else folded (${w.hand.name})` : `won the showdown with ${w.hand.name}`;
-    setTimeout(() => wrapUp(g, w.id, why, w.move === 'allin' ? 5 : perWin()), 2600);
+    setTimeout(() => wrapUp(g, w.id, why, w.move === 'allin' ? 5 : SIPS), 2600);
   }
   g.start = () => {
     arena(g, 'All In', 'Your two cards are on your phone. Check or go ALL IN, then stay or fold.');
@@ -484,7 +484,7 @@ function allIn() {
 
 // ---- The House: blackjack, one against everyone. The House plays last and sees every total. ----
 function theHouse(house) {
-  const HANDS = 3, PLAY_S = 20, HOUSE_S = 25, SHOW_S = 4.5, BJ_GIVE = 2;
+  const HANDS = 3, PLAY_S = 20, HOUSE_S = 25, SHOW_S = 4.5, MAX_HOUSE_SIPS = 4, BJ_GIVE = 2;
   const g = { done: false, quiet: true, k: -1, stage: 'deal', at: 0 };
   const shoe = newDeck(2);
   const draw = () => { if (shoe.length < 15) shoe.push(...newDeck(2)); return shoe.pop(); };
@@ -591,7 +591,7 @@ function theHouse(house) {
     g.stage = 'end';
     let houseSips = 0, beat = 0, lost = 0;
     g.ps.forEach(p => {
-      if (p.net > 0) { beat++; if (houseSips < perWin() * mult) { houseSips += mult; } }
+      if (p.net > 0) { beat++; if (houseSips < MAX_HOUSE_SIPS * mult) { houseSips += mult; } }
       else if (p.net < 0) { lost++; addSip(p.id, mult); }
     });
     if (houseSips) addSip(house, houseSips);
@@ -675,6 +675,227 @@ function theHouse(house) {
         ctx.beginPath(); ctx.arc(p.x + (k - 1) * 26, 836, 9, 0, Math.PI * 2); ctx.fill();
       }
     }
+  };
+  return g;
+}
+
+// ---- Cloud Nine: baccarat with the rules hidden. Bet on the Patron, the Bartender or a Tie: whose hand lands closer to 9? ----
+// The TV does all the counting and explains every extra card. The biggest bettor on each side squeezes that side's last card.
+function cloudNine() {
+  const HANDS = 4, BANK = 20, BET_S = 14, DEAL_S = 1.8, SQUEEZE_S = 7, STEP_S = 1.4, SHOW_S = 3.8;
+  const SIDES = {
+    patron: { label: 'PATRON', pays: 1, col: '#4fb3ff' },
+    bartender: { label: 'BARTENDER', pays: 1, col: '#ff5a4f' },
+    tie: { label: 'TIE', pays: 8, col: '#1e9e5a' },
+  };
+  const g = { done: false, quiet: true, k: -1, stage: 'bet', at: 0, hand: null };
+  const shoe = newDeck(6), deal = () => shoe.pop();
+  // Aces count 1, tens and face cards 0, and only the last digit of the total matters
+  const pts = c => c.v === 14 ? 1 : c.v >= 10 ? 0 : c.v;
+  const total = cs => cs.reduce((a, c) => a + pts(c), 0) % 10;
+  const chips = n => `${n} chip${n === 1 ? '' : 's'}`;
+  g.ps = ids().map((id, i) => ({ id, i, bank: BANK, side: null, bet: 0, locked: false, broke: false, won: null }));
+  const live = () => g.ps.filter(p => !p.broke);
+  // The two characters at the table
+  const FACES = { patron: Avatar.random(), bartender: { ...Avatar.random(), h: 0 } };
+
+  function phone(p) {
+    if (p.broke) return send(p.id, 'wait', { text: 'Out of chips. Watch the table.' });
+    const title = `Hand ${g.k + 1} of ${HANDS} · Bank ${p.bank}`;
+    if (p.locked) return send(p.id, 'wait', { text: `Locked in: ${chips(p.bet)} on ${SIDES[p.side].label}. Watch the TV.` });
+    const note = !p.side ? 'Whose hand lands closer to 9? Pick a side.\nPatron and Bartender pay 1 to 1. Tie pays 8 to 1.'
+      : p.bet ? `${chips(p.bet)} on ${SIDES[p.side].label}.` : `On ${SIDES[p.side].label}. Now add chips.`;
+    sendTable(p.id, { title, note, rows: [
+      Object.entries(SIDES).map(([k, s]) => ({ act: k, label: s.label, color: s.col, sel: p.side === k, dim: p.side && p.side !== k })),
+      [1, 5, 10].map(n => ({ act: '+' + n, label: '+' + n, color: '#ffb627', ink: '#1a1033', off: !p.side || p.bet + n > p.bank })),
+      [{ act: 'allin', label: `ALL ${p.bank}`, color: '#ff4f8b', off: !p.side || p.bet === p.bank }, { act: 'clear', label: 'CLEAR', color: '#2b1b5a', off: !p.bet }, { act: 'lock', label: 'LOCK IN', color: '#5ee6b8', ink: '#1a1033', off: !p.bet }],
+    ] });
+  }
+  function newHand(t) {
+    if (++g.k >= HANDS || !live().length) return end();
+    g.stage = 'bet'; g.at = t;
+    g.hand = { patron: [], bartender: [], caption: 'Place your bets!', steps: [], sq: {}, result: null };
+    g.ps.forEach(p => Object.assign(p, { side: null, bet: 0, locked: false, won: null }));
+    g.ps.forEach(phone);
+    Sfx.play('card');
+  }
+  function startDeal(t) {
+    g.stage = 'deal'; g.at = t;
+    const h = g.hand;
+    // Patron, Bartender, Patron, Bartender. Each side's second card waits face down for the squeeze.
+    ['patron', 'bartender', 'patron', 'bartender'].forEach((side, k) => { const c = deal(); c.at = t + k * .35; h[side].push(c); });
+    h.caption = 'Dealing...';
+    live().forEach(p => send(p.id, 'wait', { text: p.bet ? `${chips(p.bet)} on the ${SIDES[p.side].label}. Watch the TV!` : 'You sat this hand out. Watch the TV.' }));
+    Sfx.play('whoosh');
+  }
+  function startSqueeze(t) {
+    g.stage = 'squeeze'; g.at = t;
+    const h = g.hand;
+    for (const side of ['patron', 'bartender']) {
+      // The biggest bet on this side gets to squeeze. Nobody on it: the dealer just turns it over.
+      const fans = g.ps.filter(p => p.side === side && p.bet > 0).sort((a, b) => b.bet - a.bet);
+      const who = fans[0] ? fans[0].id : null;
+      h.sq[side] = { id: who, peel: 0, open: !who };
+      if (who) {
+        const c = h[side][1];
+        send(who, 'squeeze', { card: { r: c.r, s: c.s }, note: `You have the biggest bet on the ${SIDES[side].label}. Squeeze their second card!` });
+      }
+    }
+    const names = ['patron', 'bartender'].filter(s => h.sq[s].id).map(s => `${players[h.sq[s].id].name} squeezes the ${SIDES[s].label.toLowerCase()}'s card`);
+    h.caption = names.length ? names.join(' · ') : 'Turning the cards over';
+    if (!names.length) planDraws(t);
+  }
+  // Baccarat's drawing rules, worked out for everyone and said out loud on the TV
+  function planDraws(t) {
+    g.stage = 'draw'; g.at = t;
+    const h = g.hand, pt = total(h.patron), bt = total(h.bartender), steps = [];
+    if (pt >= 8 || bt >= 8) steps.push({ cap: `A natural ${Math.max(pt, bt)}! Nobody draws.` });
+    else {
+      let third = null;
+      if (pt <= 5) { third = deal(); steps.push({ cap: `Patron has ${pt}. 5 or less draws a card.`, side: 'patron', card: third }); }
+      else steps.push({ cap: `Patron stands on ${pt}.` });
+      const x = third ? pts(third) : null;
+      // Bartender: without a Patron third card, draw on 0-5. With one, it depends on what the Patron drew.
+      const draws = x == null ? bt <= 5 : bt <= 2 || (bt === 3 && x !== 8) || (bt === 4 && x >= 2 && x <= 7) || (bt === 5 && x >= 4 && x <= 7) || (bt === 6 && x >= 6 && x <= 7);
+      const why = x == null ? '' : ` and the Patron drew a ${x}`;
+      if (draws) steps.push({ cap: `Bartender has ${bt}${why}, so the Bartender draws.`, side: 'bartender', card: deal() });
+      else steps.push({ cap: `Bartender has ${bt}${why}, so the Bartender stands.` });
+    }
+    h.steps = steps; h.stepAt = t; h.step = -1;
+  }
+  function result(t) {
+    g.stage = 'show'; g.at = t;
+    const h = g.hand, pt = total(h.patron), bt = total(h.bartender);
+    const win = pt > bt ? 'patron' : bt > pt ? 'bartender' : 'tie';
+    h.result = win;
+    h.caption = win === 'tie' ? `Tie at ${pt}! Tie pays 8 to 1.` : `${SIDES[win].label} wins, ${Math.max(pt, bt)} to ${Math.min(pt, bt)}`;
+    Sfx.play(win === 'tie' ? 'boom' : 'coin');
+    if (win === 'tie') { shake(10); burst(W / 2, 420, ['#1e9e5a', '#ffb627', '#fffaf0'], 40, 500); }
+    g.ps.forEach(p => {
+      if (p.broke || !p.bet) return;
+      // A tie hands Patron and Bartender bets back
+      p.won = p.side === win ? p.bet * SIDES[win].pays : win === 'tie' ? 0 : -p.bet;
+      p.bank += p.won;
+      floatText(seatX(p.i, g.ps.length), 700, p.won > 0 ? `+${p.won}` : p.won < 0 ? `${p.won}` : 'push', p.won > 0 ? '#ffb627' : p.won < 0 ? '#ff5a4f' : '#fffaf0', 36);
+      let text = p.won > 0 ? `You win ${chips(p.won)}!` : p.won < 0 ? `You lose ${chips(-p.won)}.` : 'Tie, so your bet comes back.';
+      if (p.bank <= 0) { p.broke = true; addSip(p.id); text += ' You are broke! Take a sip.'; }
+      send(p.id, 'wait', { text: `${h.caption}. ${text} Bank: ${p.bank}` });
+    });
+  }
+  function end() {
+    const best = Math.max(...g.ps.map(p => p.bank));
+    const top = pick(g.ps.filter(p => p.bank === best));
+    wrapUp(g, top.id, `walked away with ${chips(best)}`);
+  }
+
+  g.start = () => {
+    sendAll('wait', { text: 'Get ready to bet' });
+    arena(g, 'Cloud Nine', 'Bet on the Patron, the Bartender or a Tie. Whose hand lands closer to 9? The TV does the counting.');
+  };
+  g.input = (id, d) => {
+    const p = g.ps.find(q => q.id === id);
+    if (!p || g.done) return;
+    const h = g.hand;
+    if (g.stage === 'squeeze') {
+      for (const side of ['patron', 'bartender']) {
+        const sq = h.sq[side];
+        if (sq.id !== id || sq.open) continue;
+        if (typeof d.peel === 'number') sq.peel = clamp(d.peel, 0, 1);
+        if (d.act === 'flip') { sq.open = true; sq.peel = 1; Sfx.play('card'); send(id, 'wait', { text: `${cardText(h[side][1])}! Watch the TV.` }); }
+      }
+      return;
+    }
+    if (g.stage !== 'bet' || p.broke || p.locked || !d.act) return;
+    if (SIDES[d.act]) p.side = d.act;
+    else if (!p.side) return;
+    else if (d.act === 'clear') p.bet = 0;
+    else if (d.act === 'allin') p.bet = p.bank;
+    else if (/^\+\d+$/.test(d.act)) p.bet = Math.min(p.bank, p.bet + Number(d.act.slice(1)));
+    else if (d.act === 'lock' && p.bet) { p.locked = true; Sfx.play('lock'); }
+    else return;
+    if (d.act[0] === '+' || d.act === 'allin') Sfx.play('coin');
+    phone(p);
+    // Everyone still in has locked a bet: deal now
+    if (live().every(q => q.locked)) startDeal(g.t);
+  };
+  g.step = (dt, t) => {
+    if (!g.hand) return newHand(t);
+    const h = g.hand, el = t - g.at;
+    if (g.stage === 'bet' && el > BET_S) {
+      // Time's up: unlocked bets still count
+      live().forEach(p => { if (p.bet) p.locked = true; });
+      startDeal(t);
+    } else if (g.stage === 'deal' && el > DEAL_S) startSqueeze(t);
+    else if (g.stage === 'squeeze') {
+      // Too slow: the dealer flips it for you
+      if (el > SQUEEZE_S) for (const s of ['patron', 'bartender']) if (!h.sq[s].open) { h.sq[s].open = true; Sfx.play('card'); }
+      if (h.sq.patron.open && h.sq.bartender.open) planDraws(t + .8);
+    } else if (g.stage === 'draw' && t >= h.stepAt) {
+      if (h.step + 1 >= h.steps.length) { if (t - h.stepAt > STEP_S) result(t); return; }
+      if (h.step >= 0 && t - h.stepAt < STEP_S) return;
+      const s = h.steps[++h.step];
+      h.stepAt = t; h.caption = s.cap;
+      if (s.card) { s.card.at = t; h[s.side].push(s.card); Sfx.play('card'); }
+    } else if (g.stage === 'show' && el > SHOW_S) newHand(t);
+  };
+  g.draw = (ctx, t) => {
+    felt(ctx);
+    const h = g.hand;
+    label(ctx, `Hand ${Math.max(1, g.k + 1)} of ${HANDS}`, W - 160, 60, 30, 'rgba(255,243,214,.7)');
+    // The bet clock lives in the caption
+    if (h && g.stage === 'bet') h.caption = `Place your bets! ${Math.max(0, Math.ceil(BET_S - (t - g.at)))}`;
+    for (const side of ['patron', 'bartender']) {
+      const S = SIDES[side], cx = side === 'patron' ? 400 : 1200, win = h && h.result === side;
+      // Each side's box: its character, its cards and its total
+      ctx.fillStyle = win ? 'rgba(255,182,39,.25)' : 'rgba(0,0,0,.2)';
+      ctx.beginPath(); ctx.roundRect(cx - 280, 110, 560, 420, 30); ctx.fill();
+      ctx.strokeStyle = win ? '#ffb627' : S.col; ctx.lineWidth = 5; ctx.stroke();
+      drawAv(ctx, FACES[side], cx - 220, 230, 90);
+      label(ctx, `THE ${S.label}`, cx + 40, 175, 38, S.col);
+      if (!h) continue;
+      const cs = h[side];
+      cs.forEach((c, k) => {
+        const x = cx - (cs.length - 1) * 60 + k * 120, y = 350;
+        const sq = k === 1 && h.sq[side];
+        if (sq && !sq.open) {
+          // Face down while being squeezed, the face showing from the bottom up as it peels
+          drawCard(ctx, c, x, y, 110, false, t);
+          if (sq.peel > 0) {
+            ctx.save(); ctx.beginPath(); ctx.rect(x - 55, y + 77 - 154 * sq.peel, 110, 154 * sq.peel); ctx.clip();
+            drawCard(ctx, c, x, y, 110, true, t); ctx.restore();
+          }
+          if (sq.id) label(ctx, `${players[sq.id].name} is squeezing...`, cx, 500, 28, '#ffd84d');
+        } else drawCard(ctx, c, x, y, 110, true, t);
+      });
+      const shown = cs.filter((c, k) => !(k === 1 && h.sq[side] && !h.sq[side].open) && c.at != null && t >= c.at + .3);
+      // Totals appear once both cards are face up
+      if (shown.length && (g.stage === 'draw' || g.stage === 'show')) {
+        const v = total(shown), nat = cs.length === 2 && shown.length === 2 && v >= 8;
+        label(ctx, v, cx, 500, 64, win ? '#ffb627' : '#fffaf0');
+        if (nat) label(ctx, 'NATURAL', cx + 110, 494, 26, '#ffb627');
+      }
+    }
+    // The big caption between the hands explains what just happened
+    if (h) {
+      ctx.fillStyle = 'rgba(11,61,38,.85)'; ctx.beginPath(); ctx.roundRect(W / 2 - 560, 548, 1120, 64, 20); ctx.fill();
+      label(ctx, h.caption, W / 2, 592, 32, h.result === 'tie' ? '#5ee6b8' : '#fffaf0');
+    }
+    // The betting column between the hands: chips riding on each side, and what it pays. Then everyone's bank along the bottom.
+    ['patron', 'tie', 'bartender'].forEach((side, k) => {
+      const y = 140 + k * 128, on = g.ps.filter(p => p.side === side && p.bet), win = h && h.result === side;
+      ctx.fillStyle = SIDES[side].col; ctx.globalAlpha = win ? 1 : .85;
+      ctx.beginPath(); ctx.roundRect(W / 2 - 95, y, 190, 114, 18); ctx.fill(); ctx.globalAlpha = 1;
+      if (win) { ctx.strokeStyle = '#ffb627'; ctx.lineWidth = 6; ctx.stroke(); }
+      label(ctx, `${SIDES[side].label} ${side === 'tie' ? '8:1' : '1:1'}`, W / 2, y + 28, 18, '#fffaf0');
+      label(ctx, on.reduce((a, p) => a + p.bet, 0), W / 2, y + 64, 32, '#1a1033');
+      on.slice(0, 6).forEach((p, j) => drawGuy(ctx, p.id, W / 2 - 75 + j * 30, y + 108, 22));
+    });
+    g.ps.forEach(p => {
+      const x = seatX(p.i, g.ps.length);
+      drawGuy(ctx, p.id, x, 780, 76, p.broke ? .4 : 1);
+      label(ctx, `${players[p.id].name} · ${p.bank}`, x, 812, 20);
+      if (p.bet) label(ctx, `${p.bet} on ${SIDES[p.side].label}${p.locked ? ' ✓' : ''}`, x, 840, 18, p.side === 'tie' ? '#5ee6b8' : SIDES[p.side].col);
+    });
   };
   return g;
 }

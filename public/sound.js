@@ -80,6 +80,8 @@ const KIT = {
   chop: () => { noise({ f: 1800, dur: .06, vol: .3 }); tone({ f: 180, to: 90, type: 'triangle', dur: .07, vol: .3 }); },
   bad: () => tone({ f: 210, to: 90, type: 'sawtooth', dur: .28, vol: .16 }),
   pop: () => tone({ f: 600, to: 1250, type: 'sine', dur: .07, vol: .3 }),
+  // A gas pump's little bell, once a dollar
+  ding: () => { tone({ f: 1760, type: 'sine', dur: .35, vol: .12 }); tone({ f: 3520, type: 'sine', dur: .12, vol: .03 }); },
   coin: () => { tone({ f: 988, dur: .07, vol: .13 }); tone({ f: 1319, dur: .2, vol: .13, at: .07 }); },
   lock: () => { tone({ f: 660, type: 'triangle', dur: .07, vol: .22 }); tone({ f: 880, type: 'triangle', dur: .1, vol: .22, at: .07 }); },
   whoosh: () => noise({ f: 400, to: 3200, dur: .28, vol: .22, q: 2 }),

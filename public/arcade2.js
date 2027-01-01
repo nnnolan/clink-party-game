@@ -90,16 +90,17 @@ function hotSeat() {
 
 // ---- Head Count: a crowd marches past, count one kind of drink, closest guess wins ----
 function headCount() {
-  const PARADE = 12, ANSWER_S = 12;
+  const PARADE = 20, ANSWER_S = 14;
   const DRINKS = Avatar.PARTS.d;
   const target = Math.floor(Math.random() * DRINKS.length);
   const name = DRINKS[target].name.replace(/y$/, 'ie') + 's';
-  const count = 6 + Math.floor(Math.random() * 9);
+  // 20 to 30 of the drink to count, lost in a crowd of 25 to 40 others
+  const count = 20 + Math.floor(Math.random() * 11);
   const g = { done: false, guesses: {}, order: [], phase: 'watch' };
   const walkers = [];
-  const addWalker = av => walkers.push({ av, t0: rand(0, PARADE - 5), y: rand(330, 860), speed: rand(380, 650), dir: Math.random() < .3 ? -1 : 1 });
+  const addWalker = av => walkers.push({ av, t0: rand(0, PARADE - 4), y: rand(330, 860), speed: rand(380, 650), dir: Math.random() < .3 ? -1 : 1 });
   for (let k = 0; k < count; k++) addWalker({ ...Avatar.random(), d: target });
-  for (let k = 0, n = 14 + Math.floor(Math.random() * 12); k < n; k++) {
+  for (let k = 0, n = 25 + Math.floor(Math.random() * 16); k < n; k++) {
     const av = Avatar.random();
     while (av.d === target) av.d = Math.floor(Math.random() * DRINKS.length);
     addWalker(av);
@@ -132,7 +133,7 @@ function headCount() {
   g.step = (dt, t) => {
     if (g.phase === 'watch' && t > PARADE) {
       g.phase = 'guess';
-      sendAll('count', { title: `How many ${name}?`, max: 40 });
+      sendAll('count', { title: `How many ${name}?`, max: 80 });
       g.timer = setTimeout(reveal, ANSWER_S * 1000);
     }
   };
@@ -192,24 +193,50 @@ function drawHorse(ctx, x, y, color, n, legs) {
   label(ctx, n, x - 6, y + 10, 20, '#1a1033');
 }
 
+// Horses walk forward on their own (favorites more often), and backers push them with roll-a-ball on their phones.
+// A horse gets the average of its backers' rolls, so a crowd on one horse doesn't automatically win.
 function longShot() {
-  const BET_S = 15, STEPS = 32, TICK = .55, TRACK0 = 250, TRACK1 = 1420;
-  const g = { done: false, bets: {}, cheers: {}, horseCheers: {}, phase: 'bet' };
+  const BET_S = 15, STEPS = 24, RACE_S = 16, TRACK0 = 250, TRACK1 = 1420, TOP = 60, TRACK_B = H - 60;
+  // Double Down: around halfway, everyone gets a few seconds to double their bet. Win and the payout doubles; lose and drink DD_LOSE.
+  const DD_AT = 6.5, DD_S = 4, DD_LOSE = 2;
+  const g = { done: false, bets: {}, phase: 'bet', doubled: {}, dd: 'wait' };
   const names = shuffle(HORSE_NAMES.slice());
   const strength = shuffle([.3, .22, .17, .13, .1, .08]).map(s => s * rand(.85, 1.15));
   const total = strength.reduce((a, b) => a + b, 0);
-  // Odds come from each horse's real chances, written old-school: "5-1"
+  // Each horse's real chance of winning, and odds written from it old-school: "5-1"
   const horses = strength.map((s, i) => {
     const p = s / total, odds = Math.max(1, Math.round((1 - p) / p));
-    return { i, n: i + 1, name: names[i], color: LANES[i], av: Avatar.random(), p, odds, pos: 0, from: 0, hopT: -9 };
+    return { i, n: i + 1, name: names[i], color: LANES[i], av: Avatar.random(), p, odds, pos: 0, from: 0, hopT: -9, hops: [] };
   });
   const oddsText = h => `${h.odds}-1`;
   const backers = h => ids().filter(id => g.bets[id] === h.i);
+  // field: the horses in the race, only the ones somebody backed. Lanes stay a sensible size and the field sits centered.
+  let field = horses, laneH = (TRACK_B - TOP) / horses.length, top0 = TOP;
+  const laneY = i => top0 + i * laneH;
+
+  // Pure luck. The winner is drawn up front, weighted by each horse's chance, so a 2-1 horse wins far more often than a 10-1.
+  // Everyone else finishes a little later. Each horse's hops land at random times across its race, so the lead still changes hands.
+  function script() {
+    field = horses.filter(h => backers(h).length);
+    // Everyone backed the same horse: it still needs someone to beat, so the likeliest unbacked horse runs too
+    if (field.length < 2) field = [...field, horses.filter(h => !field.includes(h)).sort((a, b) => b.p - a.p)[0]].sort((a, b) => a.i - b.i);
+    laneH = Math.min(150, (TRACK_B - TOP) / field.length);
+    top0 = TOP + ((TRACK_B - TOP) - laneH * field.length) / 2;
+    // The winner is drawn from the horses racing, each weighted by its chance, so the odds keep their proportions
+    const sum = field.reduce((a, h) => a + h.p, 0);
+    let r = Math.random() * sum, winner = field[field.length - 1];
+    for (const h of field) { if ((r -= h.p) < 0) { winner = h; break; } }
+    for (const h of field) {
+      const end = h === winner ? RACE_S : RACE_S + rand(.4, 3.5);
+      h.hops = Array.from({ length: STEPS - 1 }, () => rand(.3, end - .2)).sort((x, y) => x - y);
+      h.hops.push(end);
+    }
+  }
 
   function board() {
     const rows = horses.map(h => `<tr><td class="num" style="background:${h.color}">${h.n}</td><td>${esc(h.name)}</td>
       <td class="backers">${backers(h).map(id => face(id, 34)).join('')}</td><td class="odds">${oddsText(h)}</td></tr>`).join('');
-    show(`<div class="tote"><h1>Long Shot Derby</h1><div class="kicker">Place your bets! Long shots pay out more sips</div>
+    show(`<div class="tote"><h1>Long Shot Derby</h1><div class="kicker">Place your bets! Long shots win less often but pay out more sips</div>
       <table>${rows}</table><div class="timer"><i style="animation-duration:${BET_S * 1000}ms; animation-delay:-${Date.now() - g.betStart}ms"></i></div></div>`);
   }
   function race() {
@@ -220,19 +247,28 @@ function longShot() {
     for (const id of ids()) {
       if (!(id in g.bets)) g.bets[id] = Math.floor(Math.random() * horses.length);
       const h = horses[g.bets[id]];
-      send(id, 'button', { label: `CHEER #${h.n}!`, color: h.color });
+      send(id, 'wait', { text: `You're on #${h.n} ${h.name} at ${oddsText(h)}. Nothing to do but cheer!` });
     }
-    arena(g, 'Long Shot Derby', 'Mash CHEER to push your horse!');
+    script();
+    arena(g, 'Long Shot Derby', 'They\'re off! Pure luck from here. Cheer for your horse.');
   }
   function photoFinish() {
-    // Finished horses first (furthest past the line), then by position, coin flip on ties
-    const order = [...horses].sort((a, b) => b.pos - a.pos || Math.random() - .5);
+    // Finished horses first (furthest past the line), then by position
+    const order = [...field].sort((a, b) => b.pos - a.pos || b.hops.filter(x => x <= g.t).length - a.hops.filter(x => x <= g.t).length);
     const first = order[0];
     const backed = order.find(h => backers(h).length);
-    const fans = backers(backed);
-    const top = fans.reduce((a, b) => (g.cheers[a] || 0) >= (g.cheers[b] || 0) ? a : b);
+    // One of the winning horse's backers collects, and someone who doubled down gets first claim
+    const fans = backers(backed), doubled = fans.filter(id => g.doubled[id]);
+    const top = pick(doubled.length && backed === first ? doubled : fans);
     g.first = first;
-    if (backed === first) wrapUp(g, top, `backed #${first.n} ${first.name} at ${oddsText(first)}`, clamp(first.odds, 2, 6));
+    // Doubled down on a loser: drink
+    for (const id of ids()) if (g.doubled[id] && g.bets[id] !== first.i) {
+      addSip(id, DD_LOSE * mult);
+      const h = horses[g.bets[id]], k = field.indexOf(h);
+      if (k >= 0) floatText(TRACK1 - 120, laneY(k) + laneH / 2, `${players[id].name} +${DD_LOSE * mult} sips`, '#ff5a4f', 26);
+    }
+    const pay = clamp(first.odds, 2, 6) * (g.doubled[top] ? 2 : 1);
+    if (backed === first) wrapUp(g, top, `${g.doubled[top] ? 'doubled down on' : 'backed'} #${first.n} ${first.name} at ${oddsText(first)}`, pay);
     else wrapUp(g, top, `#${first.n} won with no backers, ${players[top].name}'s horse came closest`);
   }
 
@@ -255,26 +291,30 @@ function longShot() {
       board();
       if (ids().every(i => i in g.bets)) setTimeout(race, 1500);
     }
-    if (g.phase === 'race' && d.tap && g.t > 0 && id in g.bets) {
-      g.cheers[id] = (g.cheers[id] || 0) + 1;
-      g.horseCheers[g.bets[id]] = (g.horseCheers[g.bets[id]] || 0) + 1;
+    if (g.dd === 'open' && d.tap && id in g.bets && !g.doubled[id]) {
+      g.doubled[id] = true;
+      const h = horses[g.bets[id]];
+      Sfx.play('coin'); shake(4);
+      send(id, 'wait', { text: `Doubled down on #${h.n} ${h.name}! Win and you hand out double. Lose and you drink ${DD_LOSE}.` });
     }
   };
-  let acc = 0;
+  function move(h, t) {
+    if (g.done) return;
+    h.from = Math.min(h.pos, STEPS); h.pos++; h.hopT = t;
+    if (h.pos >= STEPS && !g.first) { Sfx.play('cheer'); photoFinish(); }
+  }
   g.step = (dt, t) => {
-    acc += dt;
-    if (acc < TICK) return;
-    acc -= TICK;
-    // Like a roll-a-ball: each tick every horse jumps 0-3 spaces. Better odds and louder cheering roll higher.
-    for (const h of horses) {
-      const boost = Math.min(.3, (g.horseCheers[h.i] || 0) * .025);
-      const r = Math.random() + h.p * 1.2 + boost;
-      h.from = h.pos;
-      h.pos += r > 1.25 ? 3 : r > .95 ? 2 : r > .5 ? 1 : 0;
-      if (h.pos !== h.from) { h.hopT = t; Sfx.play('tap'); }
+    for (const h of field) while (h.pos < h.hops.length && h.hops[h.pos] <= t) move(h, t);
+    if (g.phase !== 'race' || g.first) return;
+    if (g.dd === 'wait' && t >= DD_AT) {
+      g.dd = 'open'; g.ddAt = t;
+      Sfx.play('drum');
+      for (const id of ids()) if (id in g.bets) send(id, 'button', { label: `DOUBLE DOWN on #${horses[g.bets[id]].n}?`, color: horses[g.bets[id]].color });
     }
-    g.horseCheers = {};
-    if (horses.some(h => h.pos >= STEPS)) { Sfx.play('cheer'); photoFinish(); }
+    if (g.dd === 'open' && t >= g.ddAt + DD_S) {
+      g.dd = 'closed';
+      for (const id of ids()) if (id in g.bets && !g.doubled[id]) send(id, 'wait', { text: `Betting's closed. Come on #${horses[g.bets[id]].n}!` });
+    }
   };
   g.draw = (ctx, t) => {
     // Backboard with marquee bulbs
@@ -284,9 +324,8 @@ function longShot() {
       ctx.fillStyle = (x / 40 + Math.floor(t * 3)) % 2 < 1 ? '#ffd84d' : '#6b4a1a';
       ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
     }
-    const top = 60, laneH = (H - 120) / horses.length;
-    horses.forEach((h, i) => {
-      const y = top + i * laneH;
+    field.forEach((h, i) => {
+      const y = laneY(i);
       ctx.fillStyle = i % 2 ? '#35206a' : '#3f2878';
       ctx.fillRect(0, y, W, laneH);
       ctx.fillStyle = h.color;
@@ -295,7 +334,10 @@ function longShot() {
       label(ctx, h.n, 52, y + laneH / 2 + 10, 28, '#1a1033');
       label(ctx, oddsText(h), 140, y + laneH / 2 + 10, 28, '#ffd84d');
       // Fans of this horse wait at the finish
-      backers(h).forEach((id, k) => drawGuy(ctx, id, 1475 + k * 16, y + laneH - 14, 34));
+      backers(h).forEach((id, k) => {
+        drawGuy(ctx, id, 1475 + k * 22, y + laneH - 14, 34);
+        if (g.doubled[id]) label(ctx, '2×', 1475 + k * 22, y + laneH - 52, 13, '#ffb627');
+      });
       // Horse hops between spaces
       const k = clamp((t - h.hopT) / .3, 0, 1);
       const pos = Math.min(h.from + (h.pos - h.from) * k, STEPS);
@@ -304,11 +346,20 @@ function longShot() {
       drawHorse(ctx, x, hy, h.color, h.n, k < 1 ? Math.sin(k * Math.PI * 2) : 0);
       drawAv(ctx, h.av, x - 6, hy - 14, 46);
     });
-    for (let k = 0; k < 18; k++) {
+    // The finish line runs the height of the field
+    const fh = laneH * field.length, cells = Math.max(4, Math.round(fh / 40));
+    for (let k = 0; k < cells; k++) {
       ctx.fillStyle = k % 2 ? '#fff' : '#111';
-      ctx.fillRect(TRACK1 + 30, top + k * (H - 120) / 18, 14, (H - 120) / 18);
+      ctx.fillRect(TRACK1 + 30, top0 + k * fh / cells, 14, fh / cells);
     }
-    if (g.first) label(ctx, `#${g.first.n} ${g.first.name} WINS!`, W / 2, 50, 40, '#ffd84d');
+    if (g.first) label(ctx, `#${g.first.n} ${g.first.name} WINS!`, W / 2, 60, 34, '#ffd84d');
+    else if (g.dd === 'open') {
+      // Big banner while the double-down window is open
+      const left = Math.max(0, Math.ceil(g.ddAt + DD_S - t)), pulse = 1 + Math.sin(t * 10) * .04;
+      ctx.save(); ctx.translate(W / 2, 60); ctx.scale(pulse, pulse);
+      label(ctx, `DOUBLE DOWN? Tap your phone · ${left}`, 0, 0, 32, '#ffb627');
+      ctx.restore();
+    }
   };
   return g;
 }

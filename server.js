@@ -81,6 +81,9 @@ io.on('connection', socket => {
     delete room.players[id];
   });
 
+  // Phones time this round trip, so games judged on the TV can allow for how late a tap arrives
+  socket.on('ping:lag', cb => { if (typeof cb === 'function') cb(); });
+
   // phone -> host
   socket.on('input', data => {
     const room = rooms[socket.data.code];

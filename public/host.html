@@ -24,11 +24,12 @@ button { font: inherit; background: var(--pink); color: #fff; border: 0; border-
 button:hover { transform: translateY(-2px); }
 button:active { transform: translateY(4px); box-shadow: 0 2px 0 #b8306a; }
 button:disabled { opacity: .4; pointer-events: none; }
-#snd { position: fixed; right: 16px; bottom: 14px; font-size: 15px; padding: 8px 14px; background: rgba(43,27,90,.85); box-shadow: none; color: var(--cream); opacity: .75; z-index: 5; }
+#snd { position: fixed; right: 16px; bottom: 46px; font-size: 15px; padding: 8px 14px; background: rgba(43,27,90,.85); box-shadow: none; color: var(--cream); opacity: .75; z-index: 5; }
 button.ghost { background: var(--panel); box-shadow: 0 6px 0 rgba(0,0,0,.3); color: var(--cream); }
 #toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--gold); color: var(--bg); font-size: 22px; font-weight: 700; padding: 10px 26px; border-radius: 999px; z-index: 6; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
 #toast[hidden] { display: none; }
 #keys { position: fixed; left: 16px; bottom: 18px; font-size: 14px; opacity: .45; }
+#room { position: fixed; right: 16px; bottom: 18px; font-size: 14px; opacity: .6; letter-spacing: .08em; z-index: 5; }
 .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; max-width: 1300px; margin: 3vh auto; }
 .games button { background: var(--panel); box-shadow: 0 6px 0 rgba(0,0,0,.3); color: var(--cream); opacity: .45; font-size: 24px; padding: 18px 10px; text-decoration: line-through; }
 .games button.on { background: var(--gold); color: var(--bg); opacity: 1; text-decoration: none; box-shadow: 0 6px 0 #b9791a; }
@@ -142,16 +143,23 @@ svg.tipsy3 { animation: tipsy3 .8s ease-in-out infinite alternate; transform-ori
 <div id="screen"></div>
 <button id="snd"></button>
 <div id="toast" hidden></div>
+<div id="room"></div>
 <div id="keys">P pause · S skip game · M sound · or the ⚙ on the host's phone</div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/sound.js"></script>
 <script src="/avatar.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
-const MAX_PER = 2, ASSIGN_MS = 10000, INTRO_MS = 7000, WILD_EVERY = 3;
+const SIPS = 3, MAX_PER = 2, ASSIGN_MS = 10000, INTRO_MS = 7000, WILD_EVERY = 3;
 const NIGHTS = [['Quick', 5], ['Classic', 10], ['Marathon', 15]];
 let night = 10;
 try { night = Number(localStorage.clinkNight) || 10; } catch (e) {}
+// Sips a winner hands out. 'auto': 2 with 4 or fewer players, 3 with 5 or more. Gambling games pay their own way.
+const WIN_SIPS = ['auto', 1, 2, 3, 4, 5];
+let winPick = 'auto';
+try { const v = localStorage.clinkSips; winPick = WIN_SIPS.includes(Number(v)) ? Number(v) : 'auto'; } catch (e) {}
+const winSips = () => winPick === 'auto' ? (ids().length <= 4 ? 2 : 3) : winPick;
+const winText = v => v === 'auto' ? `Auto · ${ids().length <= 4 ? 2 : 3}` : `${v}`;
 const PROMPTS = [
   'Most likely to be late to their own party',
   'Most likely to win a fight with a goose',
@@ -159,13 +167,10 @@ const PROMPTS = [
   'Most likely to cry at a commercial',
   'Most likely to become famous for something dumb',
 ];
-// Sips a winner hands out: 2, or 3 with 6 or more players. It is also the most anyone takes in one game,
-// unless the game is marked uncapped (betting games, where players raise their own stakes). Double rounds double it.
-const perWin = () => ids().length >= 6 ? 3 : 2;
 const socket = io();
 let code = '', players = {}, scores = {}, given = {}, gained = {}, last = {}, phase = 'lobby', round = 0, rounds = 0, game = null, assign = null, deck = [];
 // mult: sip multiplier for this round. buddies: a pair who share every sip this round. roundGain: sips taken this round.
-let mult = 1, capped = true, doubleNext = false, buddies = null, lastWinner = null, roundGain = {}, wild = null, lastCard = null;
+let mult = 1, doubleNext = false, buddies = null, lastWinner = null, roundGain = {}, wild = null, lastCard = null;
 // Stats for the recap card. rough: the most sips anyone took in a single round.
 let wins = {}, firstOut = {}, rough = null, curGame = '';
 // Host controls: pause holds the night at the next break between rounds; held is what runs on resume.
@@ -176,6 +181,8 @@ try { off = new Set(JSON.parse(localStorage.clinkOff)); } catch (e) {}
 
 const $ = document.getElementById('screen');
 const show = html => { $.innerHTML = html; };
+// The room code, small in the bottom right corner on every screen, for anyone joining late
+const showRoom = () => { document.getElementById('room').textContent = code ? `Room ${code} · ${location.host}/play` : ''; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const ids = () => Object.keys(players).filter(i => players[i].connected);
@@ -186,13 +193,9 @@ function send(id, layout, data = {}) { last[id] = { layout, data }; socket.emit(
 const sendAll = (layout, data) => ids().forEach(id => send(id, layout, data));
 // Header bar stats on the phone (not saved in last[], so it never replaces the phone's screen)
 const pushStats = id => socket.emit('layout', { id, layout: 'stats', data: { sips: scores[id] || 0, given: given[id] || 0 } });
-// Room left under this game's sip limit. Wild cards (phase 'wild') never count against it.
-const sipRoom = id => !capped || (phase !== 'play' && phase !== 'assign') ? Infinity : perWin() * mult - (roundGain[id] || 0);
 // Every sip in the game goes through here. Drinking buddies share each other's sips.
 function addSip(id, n = 1, chain = true) {
   if (!players[id]) return 0;
-  n = Math.min(n, sipRoom(id));
-  if (n <= 0) return 0;
   scores[id] = (scores[id] || 0) + n;
   roundGain[id] = (roundGain[id] || 0) + n;
   pushStats(id);
@@ -263,7 +266,7 @@ const VIP_AWAY_MS = 20000;
 function vipState() {
   const st = { phase: phase === 'lobby' ? 'lobby' : phase === 'over' ? 'over' : 'night', paused, held: !!held,
     canSkip: phase === 'intro' || phase === 'play', muted: Sfx.isMuted(), sound: Sfx.ready() };
-  if (phase === 'lobby') Object.assign(st, { night, nights: NIGHTS,
+  if (phase === 'lobby') Object.assign(st, { night, nights: NIGHTS, winPick, winOpts: WIN_SIPS.map(v => ({ v, text: winText(v) })),
     canStart: ids().length >= 2 && GAMES.some(g => !off.has(g.name)),
     players: Object.values(players).filter(p => p.id !== vip).map(({ id, name }) => ({ id, name })),
     games: GAMES.map(g => ({ name: g.name, on: !off.has(g.name) })) });
@@ -297,6 +300,7 @@ function hostCmd(id, c) {
   else if (phase === 'lobby') {
     if (c === 'start') { if (ids().length >= 2 && GAMES.some(g => !off.has(g.name))) start(); }
     else if (c.night) { if (NIGHTS.some(([, n]) => n === c.night)) setNight(c.night); }
+    else if (c.sips != null) { if (WIN_SIPS.includes(c.sips)) setWinSips(c.sips); }
     else if (c.kick) { if (c.kick !== vip && players[c.kick]) removePlayer(c.kick); }
     else if (c.game) { const i = GAMES.findIndex(g => g.name === c.game); if (i >= 0) toggleGame(i); }
   }
@@ -313,7 +317,7 @@ function save() {
   } catch (e) {}
 }
 function restore(s, live) {
-  code = s.code;
+  code = s.code; showRoom();
   vip = s.vip || null;
   s.players.forEach(p => { players[p.id] = { ...p, connected: false }; });
   // The server knows who is connected right now, including anyone who joined while the TV was away
@@ -332,7 +336,7 @@ function restore(s, live) {
   setTimeout(() => advance(nextRound), 5000);
 }
 function boot() {
-  const create = () => socket.emit('host:create', c => { code = c; lobby(); });
+  const create = () => socket.emit('host:create', c => { code = c; showRoom(); lobby(); });
   let s = null;
   try { s = JSON.parse(localStorage[SAVE]); } catch (e) {}
   if (!s || !s.code || Date.now() - s.at > 6 * 3600 * 1000) return create();
@@ -383,6 +387,7 @@ function lobby() {
       <div class="logo">${LOGO[0]}<h1>Clink!</h1>${LOGO[1]}</div>
       <div class="crew">${crew || '<span class="fine">Waiting for the first drink to walk in...</span>'}</div>
       <div class="seg">${NIGHTS.map(([name, n]) => `<button class="${n === night ? 'on' : ''}" onclick="setNight(${n})">${name} · ${n}</button>`).join('')}</div>
+      <div class="seg"><span class="fine" style="align-self:center; margin-right:6px">Sips per win</span>${WIN_SIPS.map(v => `<button class="${v === winPick ? 'on' : ''}" onclick="setWinSips('${v}')">${winText(v)}</button>`).join('')}</div>
       <div class="seg"><button onclick="picking = true; lobby()">Games · ${on} of ${GAMES.length}</button></div><br>
       <button onclick="start()" ${ids().length < 2 || !on ? 'disabled' : ''}>Start (everyone is 21+)</button>
       <p class="fine">${on && on < night ? `Only ${on} game${on === 1 ? ' is' : 's are'} switched on, so the night will be ${on} round${on === 1 ? '' : 's'}. ` : ''}Sips are just points. Drink at your own pace, or swap in water.<br>${players[vip] ? `${esc(players[vip].name)} can run the night from the ⚙ on their phone. ` : ''}Click a player twice to remove them.</p>
@@ -417,6 +422,12 @@ function removePlayer(id) {
   Sfx.play('out');
   lobby();
 }
+function setWinSips(v) {
+  winPick = v === 'auto' ? 'auto' : Number(v);
+  try { localStorage.clinkSips = winPick; } catch (e) {}
+  Sfx.play('tap');
+  lobby();
+}
 function setNight(n) {
   night = n;
   try { localStorage.clinkNight = n; } catch (e) {}
@@ -431,7 +442,7 @@ function setNight(n) {
 const GAMES = [
   { name: 'Quick Draw', how: 'Wait for DRAW!, then tap first. Tap too early and you are out.', controls: 'tap', make: () => quickDraw() },
   { name: 'Mash', how: 'Tap as fast as you can for 5 seconds. Most taps wins.', controls: 'tap', make: () => mash() },
-  { name: 'Stopwatch', how: 'Stop the clock as close to 10.00 as you dare. Go over and you bust.', controls: 'tap', make: () => stopwatch() },
+  { name: 'Stopwatch', how: 'Watch the clock on the TV and tap STOP on your phone as close to 10.00 as you dare. The clock fades out around 5 seconds, so you have to feel the rest. Go over and you bust.', controls: 'tap', make: () => stopwatch() },
   { name: 'Bar Hop', how: 'Tap to jump over the gaps. Jump the low flying bottles, stay down for the high ones. It keeps getting faster. Last one standing wins.', controls: 'tap', make: () => barHop() },
   { name: 'Fizz Flap', how: 'Tap to flap through the pipes. Last one standing wins.', controls: 'tap', make: () => fizzFlap() },
   { name: 'Chop Shop', how: 'Chop the side of the log with the glowing ring. Wrong side stuns you. First to the bottom wins.', controls: 'lr', make: () => chopShop() },
@@ -439,7 +450,7 @@ const GAMES = [
   { name: 'Sumo Coasters', how: 'Hold left or right to turn, hit SHOVE to charge. Knock everyone off the table. It shrinks!', controls: 'shove', make: () => sumoCoasters() },
   { name: 'Stack Attack', how: 'Tap to drop a plate from the swinging tray. Real physics: a wobbly tower will come crashing down. Tallest tower wins.', controls: 'tap', make: () => stackAttack() },
   { name: 'Head Count', how: 'A crowd of drinks marches past. Count the ones we ask for, then lock in your number. Closest wins.', controls: 'count', make: () => headCount() },
-  { name: 'Long Shot Derby', uncapped: true, how: 'Bet on a horse, then mash CHEER to push it home. Long odds let you hand out more sips!', controls: 'bet', make: () => longShot() },
+  { name: 'Long Shot Derby', gamble: true, how: 'Bet on a horse, then sit back: only horses somebody backed get to race, and the race is pure luck. Halfway through you get 4 seconds to DOUBLE DOWN: win and you hand out double, lose and you drink 2. Horses win as often as their odds say, so a 2-1 favorite wins a lot more than a 10-1 long shot, but a long shot that comes in lets you hand out more sips.', controls: 'bet', make: () => longShot() },
   { name: 'Conga Line', how: 'Hold left or right to steer. Your line grows behind you. Hit any line or the wall and you are out.', controls: 'lr', make: () => congaLine() },
   { name: 'Happy Hour', how: 'Run left and right, JUMP for the high ones. Gold limes are worth 3. Slam into people to knock theirs loose!', controls: 'jump', make: () => happyHour() },
   { name: 'Spill Zone', how: 'Steer around the bar spilling your drink everywhere. Cover the most floor in 30 seconds.', controls: 'lr', make: () => spillZone() },
@@ -452,13 +463,21 @@ const GAMES = [
   { name: 'King of the Keg', how: 'Climb the crates and stand on the keg, alone, to wear the crown. Run into people to knock them off. First to 8 seconds as king wins.', controls: 'jump', make: () => kingOfTheKeg() },
   { name: 'Tug of War', how: 'Two teams. Mash PULL to drag the rope to your side. Top puller on the winning team wins.', controls: 'tap', make: () => tugOfWar(), allow: n => n % 2 === 0 },
   { name: 'Shot Ski', how: 'Steer down the mountain and hit the ramps. Hold TRICK in the air to spin, and let go before you land or you wipe out. Best trick score in 30 seconds wins.', controls: 'ski', make: () => shotSki() },
-  { name: 'Cherry Pick', how: 'Hold the arrows to raise and lower each end of your stirrer. Roll the cherry up the board and into the glowing hole, and miss every other hole. Higher holes score more. Most points in 90 seconds wins.', controls: 'twin', make: () => cherryPick() },
+  { name: 'Cherry Pick', how: 'Hold the arrows to raise and lower each end of your stirrer. Roll the cherry up the board and into the glowing hole, and miss every other hole. Higher holes score more. Most points in 60 seconds wins.', controls: 'twin', make: () => cherryPick() },
+  { name: "Fill 'Er Up", how: 'Your pump rises and the price climbs. Tap JUMP: your price locks when you land back on the pump, so jump early. Closest to $3.00 wins: the smallest gap between your price and $3.00. Go over and you bust. Your best of 3 fill-ups counts.', controls: 'tap', make: () => fillErUp() },
+  { name: 'Pop Shot', how: 'Garnish flies up from behind the bar. Drag on your phone to move your crosshair, tap FIRE to pop it first. Lime 1, cherry 2, bottle cap 3, gold lemon 5. Hit a wine glass and lose 3. Most points in 30 seconds wins.', controls: 'aim', make: () => popShot() },
+  { name: 'Pub Putt', how: 'Mini golf on the bar top. Pull back on your phone and let go to putt. Everyone plays each hole at once. Five holes dealt from 23: drains, syrup slopes, spilled beer and sliding mugs. No stroke limit, but every hole has a clock. Fewest strokes over 5 holes wins.', controls: 'putt', make: () => pubPutt() },
+  { name: 'Cap Drop', how: 'Hold left or right to slide your dropper along the top, tap DROP to let a bottle cap fall through the pegs. Only 3 caps. The slots pay 1 up to 15 toward the middle, but a 50 slides back and forth along the bottom with a BOTTOMS UP on each side of it. Time your drop. Most points wins.', controls: 'drop', make: () => capDrop() },
+  { name: 'Pint Ball', how: 'Everyone gets their own machine. Flick up on your phone to roll: a faster flick rolls farther, and the direction you flick aims it. Rings score 10 to 50, the tiny corner pockets 100. Too soft rolls back, too hard flies off. 6 balls, most points wins.', controls: 'flick', make: () => pintBall() },
+  { name: 'Bottle Bowl', how: 'The 9th and 10th frames, everyone bowls at once. Each ball, watch your lane on the TV: tap your phone to lock your spot, tap again to lock your angle. Strike or spare in the 10th and you get a bonus ball. Real bowling scoring, so strikes pay. Two gutter balls costs a sip. Highest score wins.', controls: 'bowl', make: () => bottleBowl() },
+  { name: 'Last Call Dash', how: 'Run through a packed bar. Tap left or right to switch lanes and dodge the stools, mop buckets, wet floor signs, crates and spills. It keeps getting faster. Last one standing wins.', controls: 'lr', make: () => lastCallDash() },
   // Casino games (casino.js)
-  { name: 'Spin City', how: 'Roulette! Everyone starts with 20 chips. Bet on red, black or green with +1, +5 and +10 before the ball slows. Green pays 17 to 1. Most chips after three spins wins.', controls: 'roulette', make: () => spinCity() },
-  { name: 'Champagne Pop', how: 'Hold to stay in while the pressure builds. Let go to cash out. When the cork pops, anyone still holding gets nothing. Three bottles, highest total wins.', controls: 'hold', make: () => champagnePop() },
-  { name: 'All In', uncapped: true, how: 'One hand of Texas Hold\'em. Your cards are on your phone. Check or go ALL IN, then stay or fold. Folding costs 1 sip. Losing costs 2, or 4 if you went all in.', controls: 'poker', make: () => allIn() },
+  { name: 'Spin City', gamble: true, how: 'Roulette! Everyone starts with 20 chips. Bet on red, black or green with +1, +5 and +10 before the ball slows. Green pays 17 to 1. Most chips after three spins wins.', controls: 'roulette', make: () => spinCity() },
+  { name: 'Champagne Pop', gamble: true, how: 'Hold to stay in while the pressure builds. Let go to cash out. When the cork pops, anyone still holding gets nothing. Three bottles, highest total wins.', controls: 'hold', make: () => champagnePop() },
+  { name: 'All In', gamble: true, how: 'One hand of Texas Hold\'em. Your cards are on your phone. Check or go ALL IN, then stay or fold. Folding costs 1 sip. Losing costs 2, or 4 if you went all in.', controls: 'poker', make: () => allIn() },
+  { name: 'Cloud Nine', gamble: true, how: 'Baccarat, minus the homework. Bet on the Patron, the Bartender or a Tie: whose hand lands closer to 9? The TV counts the cards and explains every draw. The biggest bettor on each side gets to squeeze the last card on their phone. Most chips after 4 hands wins.', controls: 'nine', make: () => cloudNine() },
   // house: one against everyone. A random player is the House, and {house} in how is their name.
-  { name: 'The House', house: true, how: 'Blackjack, one against everyone. {house} is the House. Hit, stand or double on your phone, then the House sees every total and plays last. Three hands.', controls: 'cards', make: house => theHouse(house) },
+  { name: 'The House', house: true, gamble: true, how: 'Blackjack, one against everyone. {house} is the House. Hit, stand or double on your phone, then the House sees every total and plays last. Three hands.', controls: 'cards', make: house => theHouse(house) },
 ];
 const allowed = (info, n) => !info.allow || info.allow(n);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -492,7 +511,6 @@ function nextRound() {
   doubleNext = false;
   const info = deck.splice(i, 1)[0];
   curGame = info.name;
-  capped = !info.uncapped;
   howTo(info, house);
   introTimer = setTimeout(() => { phase = 'play'; game = info.make(house); game.start(); }, INTRO_MS);
 }
@@ -506,12 +524,18 @@ const MOCKS = {
   jump: '<div><b>◀</b><b>▶</b></div><b class="boost">JUMP</b>',
   pass: '<b style="background:#ff5a4f; color:#fff">PASS!</b>',
   count: '<b class="fill" style="color:#fff3d6; font-size:64px">12</b><div style="flex:.6"><b>−</b><b>+</b></div><b class="boost">LOCK IN</b>',
-  bet: '<b class="opt">#1 · 2-1</b><b class="opt">#2 · 9-1</b><b class="opt">#3 · 5-1</b><b class="boost">CHEER!</b>',
+  bet: '<b class="opt">#1 · 2-1</b><b class="opt">#2 · 9-1</b><b class="opt">#3 · 5-1</b>',
   vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
+  drop: '<div><b>◀</b><b>▶</b></div><b class="boost">DROP</b>',
+  flick: '<b style="background:#2b1b5a; color:#fff3d6; font-size:18px; border:2px dashed rgba(255,243,214,.35)">flick up<br>↑</b>',
+  bowl: '<b class="boost" style="min-height:70%">TAP<br><small>watch the TV</small></b>',
   ski: '<div><b>◀</b><b>▶</b></div><b class="boost">TRICK</b>',
   twin: '<div><b>▲</b><b>▲</b></div><div><b>▼</b><b>▼</b></div>',
+  aim: '<b style="background:#2b1b5a; color:#fff3d6; font-size:18px; border:2px dashed rgba(255,243,214,.35)">drag to aim</b><b class="boost" style="background:#ff5a4f">FIRE</b>',
+  putt: '<b style="background:#2b1b5a; color:#fff3d6; font-size:18px; border:2px dashed rgba(255,243,214,.35)">pull back<br>&amp; let go</b>',
   roulette: '<b class="fill" style="color:#fff3d6; font-size:18px">Bank 20</b><div style="flex:.35"><b style="background:#e0304e;color:#fff;font-size:16px">RED</b><b style="background:#111;color:#fff;font-size:16px">BLK</b><b style="background:#1e9e5a;color:#fff;font-size:16px">GRN</b></div><div style="flex:.3"><b>+1</b><b>+5</b><b>+10</b></div>',
   cards: '<div class="fill" style="flex:.8"><i class="mcard">A♠</i><i class="mcard red">7♥</i></div><div style="flex:.3"><b style="font-size:18px">HIT</b><b style="font-size:18px">STAND</b></div><b class="opt">DOUBLE</b>',
+  nine: '<div style="flex:.35"><b style="background:#4fb3ff;color:#fff;font-size:13px">PATRON</b><b style="background:#1e9e5a;color:#fff;font-size:13px">TIE</b><b style="background:#ff5a4f;color:#fff;font-size:13px">BAR</b></div><div style="flex:.3"><b>+1</b><b>+5</b><b>+10</b></div><b class="opt" style="background:#5ee6b8;color:#1a1033">LOCK IN</b>',
   poker: '<div class="fill" style="flex:.8"><i class="mcard red">K♦</i><i class="mcard">K♣</i></div><div style="flex:.3"><b style="font-size:16px">CHECK</b><b style="background:#ff5a4f;color:#fff;font-size:16px">ALL IN</b></div>',
 };
 function howTo(info, house) {
@@ -558,7 +582,9 @@ function mostLikely() {
 const COUNTDOWN = 3000;
 
 // ---- winner hands out sips (tap names) ----
-function finish(winner, label, sips = perWin()) {
+function finish(winner, label, sips) {
+  // A game can name its own payout (the Derby pays by the odds). Otherwise gambling games pay SIPS, everything else the lobby setting.
+  if (sips == null) sips = GAMES.find(g => g.name === curGame)?.gamble ? SIPS : winSips();
   phase = 'assign';
   lastWinner = winner;
   wins[winner] = (wins[winner] || 0) + 1;
@@ -578,15 +604,15 @@ function renderAssign() {
   document.getElementById('left').textContent = `${sips(assign.left)} left to give${mult > 1 ? ' (double round!)' : ''}.`;
   document.getElementById('chips').innerHTML = Object.keys(assign.given).map(i => `<span class="chip" style="animation:none">${esc(players[i].name)} +${assign.given[i]}</span>`).join('');
 }
-// Who can still be handed a sip: under the hand-out max, and under the game's sip limit
-const canGive = o => (assign.given[o.id] || 0) < assign.maxPer && sipRoom(o.id) > 0;
+// Who can still be handed a sip: anyone under the hand-out max
+const canGive = o => (assign.given[o.id] || 0) < assign.maxPer;
 function sendAssign() {
   const a = assign;
   const options = others(a.winner).filter(canGive);
   // Everyone is at the limit already: nothing left to hand out
   if (!options.length) { a.left = 0; renderAssign(); return endAssign(); }
   send(a.winner, 'pick', {
-    title: `Give a sip (${a.left} left, max ${Math.min(a.maxPer, perWin() * mult)} each)`,
+    title: `Give a sip (${a.left} left, max ${a.maxPer} each)`,
     options,
     buzz: [60, 40, 60],
   });
@@ -730,6 +756,8 @@ function podium() {
 <script src="/arcade5.js"></script>
 <script src="/arcade6.js"></script>
 <script src="/arcade7.js"></script>
+<script src="/arcade8.js"></script>
+<script src="/arcade9.js"></script>
 <script src="/casino.js"></script>
 <script src="/recap.js"></script>
 <script>

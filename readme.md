@@ -38,10 +38,9 @@ To use a different port, run `PORT=8080 npm start`.
 
 - **Pick a length:** Quick (5 rounds), Classic (10) or Marathon (15).
 - **Pick the games:** switch any of them off in the lobby's game picker.
-- **Each round** is a random minigame. The winner hands out 2 sips (3 when 6 or more are playing), at most 2 to any one person.
-- **Nobody takes more than that in one game,** counting sips handed out and sips taken during play. Wild cards, Long Shot Derby and All In have their own stakes and can go higher.
+- **Each round** is a random minigame. The winner hands out sips, at most 2 to any one person: 2 sips with 4 or fewer players, 3 with 5 or more. Change it under "Sips per win" in the lobby or the host's ⚙ menu. Gambling games (the casino games and Long Shot Derby) pay out on their own terms.
 - **Every third round** is a wild card that shakes things up.
-- **The last round** is worth double sips, and so is the game after a Double Trouble card. That doubles the limit too.
+- **The last round** is worth double sips, and so is the game after a Double Trouble card.
 - **The podium** at the end crowns the player with the fewest sips and makes a recap card you can share.
 
 As your sips add up, your character starts to blush, tilt their hat and sway.
@@ -52,7 +51,7 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 |---|---|
 | **Quick Draw** | Wait for DRAW!, then tap first. Tap too early and you're out. |
 | **Mash** | Tap as fast as you can for 5 seconds. |
-| **Stopwatch** | Stop the clock as close to 10.00 as you dare. Go over and you bust. |
+| **Stopwatch** | Watch the clock on the TV and tap STOP on your phone as close to 10.00 as you dare. The clock fades out around 5 seconds, so you have to feel the rest. Go over and you bust. |
 | **Bar Hop** | Tap to jump the gaps and dodge flying bottles. It keeps speeding up. Last one standing wins. |
 | **Fizz Flap** | Tap to flap through the pipes. Last one standing wins. |
 | **Chop Shop** | Chop the side of the log with the glowing ring. The wrong side stuns you. |
@@ -60,7 +59,7 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Sumo Coasters** | SHOVE everyone off a table that keeps shrinking. |
 | **Stack Attack** | Drop plates from a swinging tray. Real physics, so wobbly towers fall. |
 | **Head Count** | Count the drinks we ask for as the crowd marches past. |
-| **Long Shot Derby** | Bet on a horse, then mash CHEER. Long odds let you hand out more sips. |
+| **Long Shot Derby** | Bet on a horse, then watch. Only horses somebody backed race. Halfway through, anyone can Double Down: win and you hand out double, lose and you drink 2. Pure luck: each horse wins as often as its odds say, so favorites win more and long shots pay out more sips. |
 | **Conga Line** | Steer your growing line, and don't hit anyone or the wall. |
 | **Happy Hour** | Run and jump for limes, and knock other players' limes loose. |
 | **Spill Zone** | Spill your drink over the most floor in 30 seconds. |
@@ -73,7 +72,14 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **King of the Keg** | Climb the crates and hold the keg alone for 8 seconds. |
 | **Tug of War** | Teams mash PULL. Only comes up when there's an even number of players. |
 | **Shot Ski** | Ski down one shared slope for 30 seconds. Hold TRICK in the air to spin, and let go before you land. |
-| **Cherry Pick** | Hold ▲ and ▼ to raise and lower each end of a stirrer, and roll a cherry up the board into the glowing hole. Every other hole is a spill. Higher holes score more, and the board is slow on purpose. Most points in 90 seconds wins. |
+| **Fill 'Er Up** | Ride your rising gas pump and tap JUMP. Your price locks when you land back on it, so jump early. The smallest gap between your price and $3.00 wins, and going over is a bust. Your best of 3 fill-ups counts. |
+| **Pop Shot** | Garnish gets tossed up from behind the bar. Drag on your phone to steer your crosshair and tap FIRE. Lime 1, cherry 2, bottle cap 3, gold lemon 5, and a wine glass costs you 3. Most points in 30 seconds wins. |
+| **Pub Putt** | Mini golf on the bar top: 5 holes dealt at random from 23 (par 3 to 5), with drains, syrup slopes, spilled beer and sliding mugs. Pull back on your phone and let go to putt. Everyone plays at once and the balls pass through each other. No stroke limit, but each hole has a clock, and a ball still out at the buzzer scores its strokes plus 2. Fewest strokes wins. |
+| **Cap Drop** | Slide your dropper and drop 3 bottle caps through the pegs. Slots pay 1 to 15, rising toward the middle, while a 50 slides along the bottom with a BOTTOMS UP (a sip) on each side. Time your drop. |
+| **Pint Ball** | A machine each. Flick up on your phone to roll: flick speed is power, flick direction is aim. Rings score 10 to 50, the corner pockets 100. 6 balls. |
+| **Bottle Bowl** | The 9th and 10th frames, everyone at once. Your ball swings on your lane on the TV: tap your phone to lock your spot, tap again to lock your angle. A strike or spare in the 10th earns a bonus ball, with real bowling scoring (max 60). Two gutter balls costs a sip. |
+| **Last Call Dash** | Three lanes through a packed bar that keeps speeding up. Tap left or right to dodge stools, mop buckets, wet floor signs, crates and spills. Last one standing wins. |
+| **Cherry Pick** | Hold ▲ and ▼ to raise and lower each end of a stirrer, and roll a cherry up the board into the glowing hole. Every other hole is a spill. Higher holes score more. The bar moves slowly, but the cherry is slippery and the holes are packed tight. Most points in 60 seconds wins. |
 
 ### Casino games
 
@@ -82,11 +88,12 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Spin City** | Roulette. Start with 20 chips and bet on red, black or green with +1, +5 and +10 over three spins. Green pays 17 to 1. |
 | **Champagne Pop** | Hold to stay in as the payout climbs, and let go to cash out before the cork pops. Three bottles. |
 | **All In** | One hand of Texas Hold'em. Your cards are on your phone. Check or go all in, then stay or fold. |
+| **Cloud Nine** | Baccarat without the homework. Bet on the Patron, the Bartender or a Tie: whose hand lands closer to 9? The TV counts the cards and explains every draw. The biggest bettor on each side squeezes that side's last card on their phone. Most chips after 4 hands wins. |
 | **The House** | Blackjack, one against everyone (see below). |
 
 ### One against everyone
 
-In **The House**, a random player becomes the House and everyone else plays blackjack against them. Players hit, stand or double on their phones, and their cards stay face up on the TV the whole time. Then the House sees every total and chooses when to stop. After three hands, each player who beat the House makes the House sip (at most 2, or 3 with 6 or more players), and each player the House beat takes a sip. A blackjack lets you hand out 2.
+In **The House**, a random player becomes the House and everyone else plays blackjack against them. Players hit, stand or double on their phones, and their cards stay face up on the TV the whole time. Then the House sees every total and chooses when to stop. After three hands, each player who beat the House makes the House sip (at most 4), and each player the House beat takes a sip. A blackjack lets you hand out 2.
 
 ### Wild cards
 

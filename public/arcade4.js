@@ -117,21 +117,27 @@ function mash() {
 
 // ---- Stopwatch: stop the clock as close to 10.00 as you dare. Go over and you bust. ----
 function stopwatch() {
-  const LIMIT = 10000, CX = W / 2, CY = 380, R = 250;
+  // The clock fades out from 4 to 5.5 seconds, so the rest has to be felt. It comes back for the reveal.
+  const LIMIT = 10000, FADE = 4000, FADE_MS = 1500, CX = W / 2, CY = 380, R = 250;
   const g = { done: false, times: {}, revealAt: null };
   const ps = ids();
   const fmt = v => v == null ? 'BUST' : (v / 1000).toFixed(2);
 
   g.start = () => {
-    sendAll('stopwatch', { count: COUNTDOWN, limit: LIMIT });
-    arena(g, 'Stopwatch', 'Stop as close to 10.00 as you dare. Go over and you bust.');
+    sendAll('lock', { label: 'STOP', count: COUNTDOWN, note: 'Watch the clock on the TV. Tap STOP as close to 10.00 as you dare.' });
+    arena(g, 'Stopwatch', 'Watch this clock and tap STOP on your phone as close to 10.00 as you dare. It fades out at 5, so feel the rest. Go over and you bust.');
   };
   g.input = (id, d) => {
-    if (g.done || g.revealAt != null || !('time' in d) || id in g.times || !ps.includes(id)) return;
-    g.times[id] = typeof d.time === 'number' && d.time >= 0 && d.time <= LIMIT ? d.time : null;
+    if (g.done || g.revealAt != null || !d.lock || id in g.times || !ps.includes(id) || g.t <= 0) return;
+    // Timed against this clock: the tap's arrival, wound back by the phone's delay
+    const el = Math.round(g.t * 1000 - clamp(Number(d.lag) || 0, 0, 250));
+    g.times[id] = el <= LIMIT ? Math.max(0, el) : null;
     Sfx.play(g.times[id] == null ? 'bad' : 'lock');
+    send(id, 'wait', { text: g.times[id] == null ? 'BUST! Too late.' : 'Stopped! Watch the TV for the reveal.' });
   };
   g.step = (dt, t) => {
+    // Nobody tapped by the buzzer: bust
+    if (g.revealAt == null && t * 1000 > LIMIT + 300) ps.forEach(id => { if (!(id in g.times)) { g.times[id] = null; send(id, 'wait', { text: 'BUST! Too late.' }); } });
     if (g.revealAt == null && (ps.every(i => i in g.times) || t > LIMIT / 1000 + 1.5)) {
       g.revealAt = t;
       g.order = [...ps].sort((a, b) => (g.times[b] ?? -1) - (g.times[a] ?? -1));
@@ -143,7 +149,10 @@ function stopwatch() {
     else wrapUp(g, best, `stopped at ${fmt(g.times[best])}`);
   };
   g.draw = (ctx, t) => {
-    const el = clamp(g.revealAt ?? t, 0, LIMIT / 1000), hot = el > 8;
+    const el = clamp(g.revealAt ?? t, 0, LIMIT / 1000);
+    // How visible the hand and readout are: fully until 4 s, gone by 5.5 s, back once the times are revealed
+    const vis = g.revealAt != null ? 1 : clamp(1 - (el * 1000 - FADE) / FADE_MS, 0, 1);
+    const hot = el > 8 && g.revealAt != null;
     // A big pocket stopwatch: one lap of the hand is the full 10 seconds
     ctx.fillStyle = '#bdbdcb'; ctx.fillRect(CX - 24, CY - R - 46, 48, 40);
     ctx.fillStyle = '#1a1033'; ctx.strokeStyle = hot ? '#ff5a4f' : '#fff3d6'; ctx.lineWidth = 14;
@@ -153,9 +162,13 @@ function stopwatch() {
       label(ctx, k || 10, CX + Math.cos(a) * (R - 44), CY + Math.sin(a) * (R - 44) + 12, 34, k ? 'rgba(255,243,214,.6)' : '#ffb627');
     }
     const a = el / 10 * Math.PI * 2 - Math.PI / 2;
+    ctx.globalAlpha = vis;
     ctx.strokeStyle = '#ff4f8b'; ctx.lineWidth = 8; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(CX + Math.cos(a) * (R - 80), CY + Math.sin(a) * (R - 80)); ctx.stroke(); ctx.lineCap = 'butt';
     label(ctx, el.toFixed(2), CX, CY + 110, 64, hot ? '#ff5a4f' : '#5ee6b8');
+    ctx.globalAlpha = 1 - vis;
+    if (el > 0) label(ctx, 'Feel it...', CX, CY + 110, 50, '#ffb627');
+    ctx.globalAlpha = 1;
     const list = g.order || ps, gap = Math.min(190, 1400 / ps.length);
     list.forEach((id, i) => {
       const x = W / 2 + (i - (ps.length - 1) / 2) * gap, bust = id in g.times && g.times[id] == null;
