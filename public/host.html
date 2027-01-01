@@ -466,11 +466,13 @@ const GAMES = [
   { name: 'Cherry Pick', how: 'Hold the arrows to raise and lower each end of your stirrer. Roll the cherry up the board and into the glowing hole, and miss every other hole. Higher holes score more. Most points in 60 seconds wins.', controls: 'twin', make: () => cherryPick() },
   { name: "Fill 'Er Up", how: 'Your pump rises and the price climbs. Tap JUMP: your price locks when you land back on the pump, so jump early. Closest to $3.00 wins: the smallest gap between your price and $3.00. Go over and you bust. Your best of 3 fill-ups counts.', controls: 'tap', make: () => fillErUp() },
   { name: 'Pop Shot', how: 'Garnish flies up from behind the bar. Drag on your phone to move your crosshair, tap FIRE to pop it first. Lime 1, cherry 2, bottle cap 3, gold lemon 5. Hit a wine glass and lose 3. Most points in 30 seconds wins.', controls: 'aim', make: () => popShot() },
-  { name: 'Pub Putt', how: 'Mini golf on the bar top. Pull back on your phone and let go to putt. Everyone plays each hole at once. Five holes dealt from 23: drains, syrup slopes, spilled beer and sliding mugs. No stroke limit, but every hole has a clock. Fewest strokes over 5 holes wins.', controls: 'putt', make: () => pubPutt() },
+  { name: 'Pub Putt', how: 'Mini golf on the bar top. Pull back on your phone and let go to putt. Everyone plays each hole at once. Three holes dealt from 23 (five on a Marathon night): drains, syrup slopes, spilled beer and sliding mugs. No stroke limit, but every hole has a clock. Fewest strokes wins.', controls: 'putt', make: () => pubPutt(shuffle([...PUTT_HOLES]).slice(0, night >= 15 ? 5 : 3)) },
   { name: 'Cap Drop', how: 'Hold left or right to slide your dropper along the top, tap DROP to let a bottle cap fall through the pegs. Only 3 caps. The slots pay 1 up to 15 toward the middle, but a 50 slides back and forth along the bottom with a BOTTOMS UP on each side of it. Time your drop. Most points wins.', controls: 'drop', make: () => capDrop() },
   { name: 'Pint Ball', how: 'Everyone gets their own machine. Flick up on your phone to roll: a faster flick rolls farther, and the direction you flick aims it. Rings score 10 to 50, the tiny corner pockets 100. Too soft rolls back, too hard flies off. 6 balls, most points wins.', controls: 'flick', make: () => pintBall() },
   { name: 'Bottle Bowl', how: 'The 9th and 10th frames, everyone bowls at once. Each ball, watch your lane on the TV: tap your phone to lock your spot, tap again to lock your angle. Strike or spare in the 10th and you get a bonus ball. Real bowling scoring, so strikes pay. Two gutter balls costs a sip. Highest score wins.', controls: 'bowl', make: () => bottleBowl() },
   { name: 'Last Call Dash', how: 'Run through a packed bar. Tap left or right to switch lanes and dodge the stools, mop buckets, wet floor signs, crates and spills. It keeps getting faster. Last one standing wins.', controls: 'lr', make: () => lastCallDash() },
+  { name: 'Hot Potato Keg', how: 'A keg with a hidden fuse goes round the table. While it\'s yours you score 10 points a second, so hold on... but if it blows up in your hands you lose that keg\'s points and drink 2. Tap PASS to throw it to someone random. The keg shakes harder as the fuse burns down. Three kegs, most points wins.', controls: 'tap', make: () => hotPotatoKeg() },
+  { name: 'Barback', how: 'Everyone works one bar, seen from the front. Walk left and right, tap ACTION to use the station behind you or serve the customer in front. Grab a glass, pour the drink, add lemon or ice if they asked, serve. Customers leave dirty glasses: carry them to the sink and scrub. Mop up spills. If a customer walks out, everyone drinks. Under 3 stars, the laziest barback drinks 2. Top barback wins. Six or more players run two bars against each other.', controls: 'action', make: () => barback() },
   // Casino games (casino.js)
   { name: 'Spin City', gamble: true, how: 'Roulette! Everyone starts with 20 chips. Bet on red, black or green with +1, +5 and +10 before the ball slows. Green pays 17 to 1. Most chips after three spins wins.', controls: 'roulette', make: () => spinCity() },
   { name: 'Champagne Pop', gamble: true, how: 'Hold to stay in while the pressure builds. Let go to cash out. When the cork pops, anyone still holding gets nothing. Three bottles, highest total wins.', controls: 'hold', make: () => champagnePop() },
@@ -527,6 +529,7 @@ const MOCKS = {
   bet: '<b class="opt">#1 · 2-1</b><b class="opt">#2 · 9-1</b><b class="opt">#3 · 5-1</b>',
   vote: '<b class="opt">Ana</b><b class="opt">Ben</b><b class="opt">Cy</b><b class="fill"></b>',
   drop: '<div><b>◀</b><b>▶</b></div><b class="boost">DROP</b>',
+  action: '<div><b>◀</b><b>▶</b></div><b class="boost">ACTION</b>',
   flick: '<b style="background:#2b1b5a; color:#fff3d6; font-size:18px; border:2px dashed rgba(255,243,214,.35)">flick up<br>↑</b>',
   bowl: '<b class="boost" style="min-height:70%">TAP<br><small>watch the TV</small></b>',
   ski: '<div><b>◀</b><b>▶</b></div><b class="boost">TRICK</b>',
@@ -758,6 +761,7 @@ function podium() {
 <script src="/arcade7.js"></script>
 <script src="/arcade8.js"></script>
 <script src="/arcade9.js"></script>
+<script src="/arcade10.js"></script>
 <script src="/casino.js"></script>
 <script src="/recap.js"></script>
 <script>
