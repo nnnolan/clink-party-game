@@ -81,6 +81,8 @@ As your sips add up, your character starts to blush, tilt their hat and sway.
 | **Last Call Dash** | Three lanes through a packed bar that keeps speeding up. Tap left or right to dodge stools, mop buckets, wet floor signs, crates and spills. Last one standing wins. |
 | **Hot Potato Keg** | A keg with a hidden fuse goes round the table. Holding it scores 10 points a second; tap PASS to throw it to someone random. If it blows up on you, you lose that keg's points and drink 2. It shakes harder as the fuse burns. Three kegs. |
 | **Barback** | Everyone works one bar, seen from the front, for a 90-second shift. Walk left and right; ACTION uses the station behind you or serves the customer in front. Glass, pour, extras, serve, then bus the dirty glasses to the sink and scrub them. Mop spills. A walkout makes everyone drink; under 3 stars the laziest barback drinks 2. Top barback wins. 6+ players run two competing bars. |
+| **Stool Stack** | One shared tower of bar stools. On your turn a stool swings over it; tap DROP while watching the TV. Higher stools score more, dead center +2. Miss: drink 1. Topple it: drink 2. Everyone gets the same number of drops (4 each for 2–3 players, 3 for 4–5, 2 for 6+). |
+| **High Round** | Higher or lower, with a pot. Every right call adds a sip; a wrong call (or the same card) drinks the pot, capped at 6. After one right call you can PASS the pot to the next player. Most right calls wins. Gambling sips. |
 | **Cherry Pick** | Hold ▲ and ▼ to raise and lower each end of a stirrer, and roll a cherry up the board into the glowing hole. Every other hole is a spill. Higher holes score more. The bar moves slowly, but the cherry is slippery and the holes are packed tight. Most points in 60 seconds wins. |
 
 ### Casino games
